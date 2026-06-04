@@ -1,0 +1,74 @@
+// Jean Michel Kremer Oviedo - 04/06/2026 - Criação de rotina Job para transmissão automática das NFGás pendentes.
+#Include "tlpp-core.th"
+#Include "Totvs.ch"
+#Include "Topconn.ch"
+
+/*/{Protheus.doc} User Function WFJobTx
+Job/Schedule para varrer notas fiscais pendentes de envio ao WFlow e acionar a transmissão.
+@author Jean Michel Kremer Oviedo
+@since 04/06/2026
+@version 1.0
+@type function
+@param aParam, Array, Parâmetros recebidos pelo Schedule do Protheus (opcional)
+/*/
+User Function WFJobTx(aParam)
+    // 1. Variáveis Local
+    Local cEmpresa   := "01" as Character
+    Local cFilial    := "01" as Character
+    Local cQuery     := "" as Character
+    Local cAliasQry  := "" as Character
+    Local cDoc       := "" as Character
+    Local cSerie     := "" as Character
+    Local cChave     := "" as Character
+    Local lRpcOpen   := .F. as Logical
+    
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    // Verifica se há parâmetros do Schedule para sobrepor Empresa/Filial
+    If ValType(aParam) == "A" .And. Len(aParam) >= 2
+        cEmpresa := aParam[1]
+        cFilial  := aParam[2]
+    EndIf
+
+    // Prepara o ambiente caso esteja rodando em thread isolada do Schedule
+    If Type("cEmpAnt") != "C" .Or. Empty(cEmpAnt)
+        RpcSetEnv(cEmpresa, cFilial)
+        lRpcOpen := .T.
+    EndIf
+
+    cAliasQry := GetNextAlias()
+    
+    // Busca NFGás pendentes (F2_XFIMP vazio) unindo com a ZMO para pegar a chave
+    cQuery := "SELECT SF2.F2_DOC, SF2.F2_SERIE, ZMO.ZMO_CHAVE "
+    cQuery += "FROM " + RetSqlName("SF2") + " SF2 "
+    cQuery += "INNER JOIN " + RetSqlName("ZMO") + " ZMO "
+    cQuery += "  ON ZMO.ZMO_FILIAL = SF2.F2_FILIAL "
+    cQuery += "  AND ZMO.ZMO_NOTA = SF2.F2_DOC "
+    cQuery += "  AND ZMO.ZMO_SERIE = SF2.F2_SERIE "
+    cQuery += "  AND ZMO.D_E_L_E_T_ = ' ' "
+    cQuery += "WHERE SF2.F2_FILIAL = '" + xFilial("SF2") + "' "
+    cQuery += "  AND SF2.F2_ESPECIE = 'NFG' "
+    cQuery += "  AND SF2.F2_XFIMP = ' ' "
+    cQuery += "  AND SF2.D_E_L_E_T_ = ' ' "
+
+    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasQry, .T., .T.)
+
+    While !(cAliasQry)->(Eof())
+        cDoc   := (cAliasQry)->F2_DOC
+        cSerie := (cAliasQry)->F2_SERIE
+        cChave := (cAliasQry)->ZMO_CHAVE
+
+        // Chama a sua função de transmissão já existente, passando os dados da nota
+        // Ajuste os parâmetros conforme a assinatura da sua função WFTransm
+        U_WFTransm(cDoc, cSerie, cChave, .T.) // O parâmetro .T. indicaria execução silenciosa/job
+
+        (cAliasQry)->(DbSkip())
+    EndDo
+
+    (cAliasQry)->(DbCloseArea())
+
+    If lRpcOpen
+        RpcClearEnv()
+    EndIf
+Return Nil

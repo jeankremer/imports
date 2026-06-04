@@ -1,0 +1,129 @@
+// Jean Michel Kremer Oviedo - 04/06/2026 - Criação de fonte isolado para gerenciar os eventos MVC do WFlow.
+#Include "tlpp-core.th"
+#Include "Totvs.ch"
+#Include "FWMVCDef.ch"
+
+Namespace custom.faturamento.mvc.monwflowevents
+
+// Jean Michel Kremer Oviedo - 04/06/2026 - Classe de eventos do MVC transferida para fonte exclusivo.
+/*/{Protheus.doc} MVCEvents
+Classe de eventos do MVC para o monitor do WFlow (NFGás).
+@author Jean Michel Kremer Oviedo
+@since 04/06/2026
+@version 1.0
+/*/
+Class MVCEvents From FWModelEvent
+    Method New() Constructor
+    Method AfterTTS(oModel, cIdPonto)
+EndClass
+
+// Jean Michel Kremer Oviedo - 04/06/2026 - Construtor padrão da classe de eventos.
+Method New() Class MVCEvents
+Return Self
+
+// Jean Michel Kremer Oviedo - 04/06/2026 - Interceptação do evento AfterTTS para exclusão física da NF via MATA920 e geração de log MuleSoft.
+// Jean Michel Kremer Oviedo - 04/06/2026 - Atualização do evento AfterTTS para incluir a integração de log do MuleSoft após exclusão da nota.
+Method AfterTTS(oModel, cIdPonto) Class MVCEvents
+    // 1. Variáveis Local
+    Local aCabec       := {} as Array
+    Local aItens       := {} as Array
+    Local aLinha       := {} as Array
+    Local cFilialSF2   := "" as Character
+    Local cDoc         := "" as Character
+    Local cSerie       := "" as Character
+    Local cCliente     := "" as Character
+    Local cLoja        := "" as Character
+    Local cTipoSA1     := "" as Character
+    Local dEmissao     := dDataBase as Date
+    Local cEspecie     := "" as Character
+    Local oModelZMO    := Nil as Object
+    Local cStatusWF    := "" as Character
+    Local cChave       := "" as Character
+    Local lRetorno     := .T. as Logical
+    Local cQueryMule   := "" as Character
+    Local nErroTCSql   := 0 as Numeric
+    Local cMsgLog      := "" as Character
+    
+    // 2. Variáveis Private
+    Private lMsErroAuto := .F. as Logical
+
+    If cIdPonto == "MODELCOMMITTTS"
+        oModelZMO := oModel:GetModel("ZMO_MASTER")
+
+        cStatusWF := oModelZMO:GetValue("ZMO_STATUS")
+        cDoc      := oModelZMO:GetValue("ZMO_NOTA")
+        cSerie    := oModelZMO:GetValue("ZMO_SERIE")
+        cChave    := oModelZMO:GetValue("ZMO_CHAVE") 
+
+        If cStatusWF == "135" .Or. cStatusWF == "CANCELADO"
+            cFilialSF2 := xFilial("SF2")
+
+            DbSelectArea("SF2")
+            DbSetOrder(1) 
+            If DbSeek(cFilialSF2 + cDoc + cSerie)
+                DbSelectArea("SD2")
+                DbSetOrder(3)
+                If DbSeek(xFilial("SD2") + cDoc + cSerie)
+                    If SD2->D2_ORIGLAN == "LF"
+                        cCliente := SF2->F2_CLIENTE
+                        cLoja    := SF2->F2_LOJA
+                        cTipoSA1 := Posicione("SA1", 1, xFilial("SA1") + cCliente + cLoja, "A1_TIPO")
+                        dEmissao := SF2->F2_EMISSAO
+                        cEspecie := SF2->F2_ESPECIE
+
+                        aAdd(aCabec, {"F2_FILIAL" , cFilialSF2, Nil})
+                        aAdd(aCabec, {"F2_DOC"    , cDoc, Nil})
+                        aAdd(aCabec, {"F2_SERIE"  , cSerie, Nil})
+                        aAdd(aCabec, {"F2_TIPO"   , "N", Nil})
+                        aAdd(aCabec, {"F2_FORMUL" , "S", Nil})
+                        aAdd(aCabec, {"F2_EMISSAO", dEmissao, Nil})
+                        aAdd(aCabec, {"F2_CLIENTE", cCliente, Nil})
+                        aAdd(aCabec, {"F2_LOJA"   , cLoja, Nil})
+                        aAdd(aCabec, {"F2_CLIENT" , cCliente, Nil})
+                        aAdd(aCabec, {"F2_LOJENT" , cLoja, Nil})
+                        aAdd(aCabec, {"F2_TIPOCLI", cTipoSA1, Nil})
+                        aAdd(aCabec, {"F2_ESPECIE", cEspecie, Nil})
+                        aAdd(aCabec, {"F2_DESCONT", 0, Nil})
+                        aAdd(aCabec, {"F2_FRETE"  , 0, Nil})
+                        aAdd(aCabec, {"F2_SEGURO" , 0, Nil})
+                        aAdd(aCabec, {"F2_DESPESA", 0, Nil})
+
+                        While !SD2->(Eof()) .And. SD2->D2_FILIAL == xFilial("SD2") .And. SD2->D2_DOC == cDoc .And. SD2->D2_SERIE == cSerie
+                            aLinha := {}
+                            aAdd(aLinha, {"D2_ITEM"  , SD2->D2_ITEM, Nil})
+                            aAdd(aLinha, {"D2_COD"   , SD2->D2_COD, Nil})
+                            aAdd(aLinha, {"D2_QUANT" , SD2->D2_QUANT, Nil})
+                            aAdd(aLinha, {"D2_PRCVEN", SD2->D2_PRCVEN, Nil})
+                            aAdd(aLinha, {"D2_TOTAL" , SD2->D2_TOTAL, Nil})
+                            aAdd(aLinha, {"D2_TES"   , SD2->D2_TES, Nil})
+                            aAdd(aItens, aLinha)
+                            SD2->(DbSkip())
+                        EndDo
+
+                        MSExecAuto({|x, y, z| MATA920(x, y, z)}, aCabec, aItens, 5)
+
+                        If lMsErroAuto
+                            MostraErro()
+                            lRetorno := .F.
+                        Else
+                            cQueryMule := "INSERT INTO MULESOFT_LOG_NF (CHAVE, NOTA, SERIE, EVENTO, DATA_EVENTO, STATUS_WFLOW) VALUES ("
+                            cQueryMule += "'" + cChave + "', "
+                            cQueryMule += "'" + cDoc + "', "
+                            cQueryMule += "'" + cSerie + "', "
+                            cQueryMule += "'CANCELAMENTO', "
+                            cQueryMule += "GETDATE(), "
+                            cQueryMule += "'" + cStatusWF + "')"
+
+                            nErroTCSql := TCSqlExec(cQueryMule)
+
+                            If nErroTCSql < 0
+                                cMsgLog := "Falha ao gravar log no MuleSoft. Erro TOPCONN: " + cValToChar(nErroTCSql)
+                                ConOut(cMsgLog)
+                            EndIf
+                        EndIf
+                    EndIf
+                EndIf
+            EndIf
+        EndIf
+    EndIf
+Return lRetorno

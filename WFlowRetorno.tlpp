@@ -1,0 +1,152 @@
+#Include "tlpp-core.th"
+#Include "tlpp-rest.th"
+#Include "Totvs.ch"
+#Include "protheus.ch"
+#Include "topconn.ch"
+
+// Jean Michel Kremer Oviedo - 26/05/2026 - Implementacao final do endpoint WFlowRetorno (TLPP REST com annotations), incluindo as pendencias de extracao de protocolo, gravacao na SF2 e insercao de log na ZLO.
+/*/{Protheus.doc} User Function WFlowRetorno
+API de Retorno do w/Flow para atualização de status da NFGás via POST.
+@author Jean Michel Kremer Oviedo
+@since 26/05/2026
+@version 2.0
+@type function
+/*/
+@Post("/api/v1/wflow/retorno")
+User Function WFlowRetorno()
+    // 1. Variaveis Local
+    Local lRet       := .T. as Logical
+    Local cBody      := "" as Character
+    Local oJson      := Nil as Object
+    Local cChave     := "" as Character
+    Local cStat      := "" as Character
+    Local cMotivo    := "" as Character
+    Local cXml       := "" as Character
+    Local cCnpjEmit  := "" as Character
+    Local cNumNF     := "" as Character
+    Local oResponse  := JsonObject():New() as Object
+    Local cAliasZMO  := "" as Character
+    Local cQueryZMO  := "" as Character
+    Local cStatusSF2 := "" as Character
+    Local cProt      := "" as Character
+    Local nPosIni    := 0 as Numeric
+    Local nPosFim    := 0 as Numeric
+
+    // 2. Variaveis Private
+    // Nenhuma neste escopo
+
+    oRest:setKeyHeaderResponse('Content-Type', 'application/json')
+    cBody := oRest:GetBodyRequest()
+
+    If Empty(cBody)
+        oRest:setStatusCode(400)
+        oResponse['status']  := .F.
+        oResponse['message'] := "Payload vazio."
+        oRest:setResponse(oResponse:ToJson())
+        Return .F.
+    EndIf
+
+    oJson := JsonObject():New()
+    oJson:FromJson(cBody)
+
+    cChave    := oJson:GetJsonText("chave")
+    cStat     := oJson:GetJsonText("cStat")
+    cMotivo   := oJson:GetJsonText("xMotivo")
+    cXml      := oJson:GetJsonText("xml")
+    cCnpjEmit := oJson:GetJsonText("cnpjEmit")
+    cNumNF    := oJson:GetJsonText("nNF")
+
+    If Empty(cChave)
+        oRest:setStatusCode(400)
+        oResponse['status']  := .F.
+        oResponse['message'] := "Chave de acesso nao informada."
+        oRest:setResponse(oResponse:ToJson())
+        Return .F.
+    EndIf
+
+    cAliasZMO := GetNextAlias()
+    
+    // Jean Michel Kremer Oviedo - 02/06/2026 - Correção na query para remover o alias e buscar o R_E_C_N_O_ diretamente.
+    cQueryZMO := "SELECT ZMO_FILIAL, ZMO_NOTA, ZMO_SERIE, ZMO_CODCLI, ZMO_LOJA, R_E_C_N_O_ FROM " + RetSqlName("ZMO") + " WHERE ZMO_CHAVE = '" + cChave + "' AND D_E_L_E_T_ = ' ' "
+    cQueryZMO := ChangeQuery(cQueryZMO)
+
+    DbUseArea(.T., "TOPCONN", TcGenQry(,,cQueryZMO), cAliasZMO, .T., .T.)
+
+    If !(cAliasZMO)->(Eof())
+        
+        // Extracao do protocolo do XML (se autorizado)
+        If cStat == "100" .And. !Empty(cXml)
+            nPosIni := At("<nProt>", cXml)
+            nPosFim := At("</nProt>", cXml)
+            If nPosIni > 0 .And. nPosFim > 0
+                cProt := SubStr(cXml, nPosIni + 7, nPosFim - (nPosIni + 7))
+            EndIf
+            cStatusSF2 := "S" // Autorizada
+        ElseIf cStat $ "110|205|301|302|303"
+            cStatusSF2 := "D" // Denegada
+        Else
+            cStatusSF2 := "N" // Rejeitada
+        EndIf
+
+        // Jean Michel Kremer Oviedo - 26/05/2026 - Atualiza a ZMO com os dados de retorno
+        DbSelectArea("ZMO")
+        
+        // Jean Michel Kremer Oviedo - 02/06/2026 - Ajuste para ler a coluna R_E_C_N_O_ original retornada pela query.
+        ZMO->(DbGoto((cAliasZMO)->R_E_C_N_O_))
+        
+        RecLock("ZMO", .F.)
+            ZMO->ZMO_MSG := cMotivo
+            If !Empty(cProt)
+                ZMO->ZMO_PROT := cProt
+            EndIf
+            If !Empty(cXml)
+                ZMO->ZMO_XML := cXml
+            EndIf
+            ZMO->ZMO_DTRET := Date()
+            ZMO->ZMO_HRRET := Time()
+        ZMO->(MsUnlock())
+
+        // Jean Michel Kremer Oviedo - 26/05/2026 - Posiciona e atualiza a SF2
+        DbSelectArea("SF2")
+        SF2->(DbSetOrder(1)) // F2_FILIAL + F2_DOC + F2_SERIE + F2_CLIENTE + F2_LOJA
+        
+        If SF2->(DbSeek((cAliasZMO)->ZMO_FILIAL + (cAliasZMO)->ZMO_NOTA + (cAliasZMO)->ZMO_SERIE + (cAliasZMO)->ZMO_CODCLI + (cAliasZMO)->ZMO_LOJA))
+            RecLock("SF2", .F.)
+                SF2->F2_XFIMP := cStatusSF2
+            SF2->(MsUnlock())
+        EndIf
+
+        // Jean Michel Kremer Oviedo - 26/05/2026 - Ajuste do status do log no webhook para padronização (AUTORIZADO / REJEICAO).
+        DbSelectArea("ZLO")
+        RecLock("ZLO", .T.)
+            ZLO->ZLO_FILIAL  := (cAliasZMO)->ZMO_FILIAL
+            ZLO->ZLO_NOTA    := (cAliasZMO)->ZMO_NOTA
+            ZLO->ZLO_SERIE   := (cAliasZMO)->ZMO_SERIE
+            ZLO->ZLO_ESPECI  := "NFG"
+            ZLO->ZLO_TPLOG   := Iif(cStat == "100", "AUTORIZADO", "REJEICAO") 
+            ZLO->ZLO_ORIGEM  := "WFLOW_RET"
+            ZLO->ZLO_CHAVE   := cChave
+            ZLO->ZLO_DATA    := Date()
+            ZLO->ZLO_HORA    := Time()
+            ZLO->ZLO_MODELO  := "76"
+            ZLO->ZLO_ERRO    := cStat + " - " + cMotivo
+            ZLO->ZLO_USER    := RetCodUsr()
+            ZLO->ZLO_DTERRO  := Date()
+        ZLO->(MsUnlock())
+
+        oRest:setStatusCode(200)
+        oResponse['status']  := .T.
+        oResponse['message'] := "Retorno processado com sucesso."
+    Else
+        oRest:setStatusCode(404)
+        oResponse['status']  := .F.
+        oResponse['message'] := "Nota fiscal nao localizada no monitor para a chave informada."
+    EndIf
+
+    (cAliasZMO)->(DbCloseArea())
+
+    oRest:setResponse(oResponse:ToJson())
+    FreeObj(oJson)
+    FreeObj(oResponse)
+
+Return lRet

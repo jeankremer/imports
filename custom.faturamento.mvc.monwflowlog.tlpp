@@ -1,0 +1,430 @@
+//Bibliotecas
+#Include "tlpp-core.th"
+#Include "FWMVCDef.ch"
+#Include "Totvs.ch"
+#INCLUDE "protheus.ch"
+
+//Declaração da namespace
+Namespace custom.faturamento.mvc.monwflowlog
+
+//Variaveis Estaticas
+Static cTitulo := "Log de Mensagens WFlow" as Character
+Static cAliasMVC := "ZLO" as Character
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Refatoração do browse principal para utilizar painéis de filtro e MSDIALOG customizado.
+/*/{Protheus.doc} User Function monWFLog
+Monitor de Logs de Integração WFlow NFGás com Filtros
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 2.0
+@type function
+/*/
+User Function monWFLog()
+    // 1. Variaveis Local
+    Local aCoors    := FWGetDialogSize(oMainWnd) as Array
+    Local oFntMsg   := TFont():New('Verdana',,-12,.T.) as Object
+    Local oDlg      := Nil as Object
+    Local oPnlFil   := Nil as Object
+    Local oPnlBrw   := Nil as Object
+    Local oPnlMsg   := Nil as Object
+
+    // 2. Variaveis Private
+    Private oBrowse    := Nil as Object
+    Private aRotina    := custom.faturamento.mvc.monwflowlog.u_MenuDef() as Array
+    Private cCadastro  := cTitulo as Character
+    Private bAtualiza  := {|| MsgRun("Aguarde...", "Atualizando", {|| custom.faturamento.mvc.monwflowlog.u_fAtualiza(oBrowse) }) } as Codeblock
+    Private bFecha     := {|| oDlg:End() } as Codeblock
+    Private bAtuMsg    := {|x| oPnlMsg:cCaption := x } as Codeblock
+    Private nTotReg    := 0 as Numeric
+    // Jean Michel Kremer Oviedo - 26/05/2026 - Ajuste do filtro ENVIADO devido ao tamanho do campo na ZLO.
+    Private aOpcTPL    := {"(TODOS)", "ENVIADO", "AUTORIZADO", "REJEICAO", "INUTILIZACAO", "ERRO INUT", "ERRO REST", "CERTIFICADO", "ERRO CERT"} as Array
+    Private cFilTPL    := "" as Character
+    Private dFilDatIni := Date() as Date
+    Private dFilDatFim := Date() as Date
+    Private cFilFilial := Space(FWSizeFilial()) as Character
+    Private cFilNota   := Space(9) as Character
+
+    SetFunName("monWFLog")
+
+    DEFINE MSDIALOG oDlg TITLE cCadastro FROM aCoors[1], aCoors[2] TO aCoors[3], aCoors[4] PIXEL OF oMainWnd STYLE -1879048192
+
+        // Painel de Filtros
+        oPnlFil := TPanel():New(01,01," ",oDlg,,,,,RGB(240,240,240),100,50)
+        oPnlFil:Align := CONTROL_ALIGN_LEFT
+        custom.faturamento.mvc.monwflowlog.u_CriaFiltro(oPnlFil)
+        
+        oPnlMsg := TPanel():New(01,01," ",oPnlFil,oFntMsg,.T.,,CLR_RED,RGB(240,240,240),100,16,.F.,.F.)
+        oPnlMsg:Align := CONTROL_ALIGN_BOTTOM
+
+        // Painel do Browse
+        oPnlBrw := TPanel():New(01,01," ",oDlg,,,,,CLR_WHITE,400,80)
+        oPnlBrw:Align := CONTROL_ALIGN_ALLCLIENT
+
+        // Browse Padrão
+        oBrowse := FWMBrowse():New()
+        oBrowse:SetOwner(oPnlBrw)
+        oBrowse:SetAlias(cAliasMVC)
+        oBrowse:SetDescription(cCadastro)
+        oBrowse:SetMenuDef('custom.faturamento.mvc.monwflowlog.monWFLog') 
+        
+        // Jean Michel Kremer Oviedo - 26/05/2026 - Adição da função AllTrim para ignorar espaços do banco na renderização das cores.
+        oBrowse:AddLegend("AllTrim(ZLO->ZLO_TPLOG) == 'AUTORIZADO'", "GREEN",  "Autorizado")
+        oBrowse:AddLegend("AllTrim(ZLO->ZLO_TPLOG) $ 'REJEICAO|ERRO INUT|ERRO REST|ERRO CERT|ERRO JSON'", "RED", "Rejeição / Erro")
+        oBrowse:AddLegend("AllTrim(ZLO->ZLO_TPLOG) == 'ENVIADO'",    "BLUE",   "Enviado")
+        oBrowse:AddLegend("AllTrim(ZLO->ZLO_TPLOG) == 'INUTILIZACAO'", "ORANGE", "Inutilização")
+        oBrowse:AddLegend("AllTrim(ZLO->ZLO_TPLOG) == 'CERTIFICADO'",  "BLACK", "Certificado")
+        
+        oBrowse:Activate()
+        
+        // Aplica o filtro inicial
+        custom.faturamento.mvc.monwflowlog.u_fAtualiza(oBrowse)
+
+    ACTIVATE MSDIALOG oDlg CENTERED
+
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Criação da função de montagem visual dos campos de filtro na TPanel.
+/*/{Protheus.doc} User Function CriaFiltro
+Monta a interface de filtros laterais
+/*/
+User Function CriaFiltro(oPnl)
+    // 1. Variaveis Local
+    Local oFntSay := TFont():New('Verdana',,-12,.T.) as Object
+    Local nLin    := 5 as Numeric
+    Local nCol    := 3 as Numeric
+
+    // 2. Variaveis Private (Nenhuma neste escopo)
+
+    // Tipo Log
+    TSay():New(nLin,nCol,{|| "Tipo do Log:" },oPnl,,oFntSay,,,,.T.,CLR_BLACK,,,)
+    nLin += 10
+    TComboBox():New(nLin, nCol,{|u| if(PCount()>0,cFilTPL:=u,cFilTPL)},aOpcTPL,095,14,oPnl,,bAtualiza,,,,.T.,,,,,,,,,'')
+    nLin += 20
+
+    // Data
+    TSay():New(nLin,nCol,{|| "Data do Processamento:" },oPnl,,oFntSay,,,,.T.,CLR_BLACK,,,)
+    nLin += 10
+    TGet():New(nLin, nCol,{|u| if(PCount()==0,dFilDatIni,dFilDatIni:=u )},oPnl,090,012,"@D",,,,,.F.,,.T.,,.F.,,.F.,.F.,nil,.F.,.F. ,,"",,,,.T.)
+    nLin += 17
+    TGet():New(nLin, nCol,{|u| if(PCount()==0,dFilDatFim,dFilDatFim:=u )},oPnl,090,012,"@D",,,,,.F.,,.T.,,.F.,,.F.,.F.,bAtualiza,.F.,.F. ,,"",,,,.T.)
+    nLin += 20
+
+    // Filial
+    TSay():New(nLin,nCol,{|| "Filial:" },oPnl,,oFntSay,,,,.T.,CLR_BLACK,,,)
+    nLin += 10
+    TGet():New(nLin, nCol,{|u| if(PCount()==0,cFilFilial,cFilFilial:=u)},oPnl,090,012,"@!",,,,,.F.,,.T.,,.F.,,.F.,.F.,bAtualiza,.F.,.F. ,,"",,,,.T.)
+    nLin += 20
+
+    // Jean Michel Kremer Oviedo - 12/05/2026 - Campo para filtrar número da nota.
+    TSay():New(nLin,nCol,{|| "Número da NF:" },oPnl,,oFntSay,,,,.T.,CLR_BLACK,,,)
+    nLin += 10
+    TGet():New(nLin, nCol,{|u| if(PCount()==0,cFilNota,cFilNota:=u)},oPnl,090,012,"@!",,,,,.F.,,.T.,,.F.,,.F.,.F.,bAtualiza,.F.,.F. ,,"",,,,.T.)
+    nLin += 20
+
+    // Botões
+    nLin += 20
+    TButton():New(nLin, nCol, "Atualizar", oPnl, bAtualiza, 090,017,,,,.T.,,"",,,,.F. )
+    nLin += 20
+    TButton():New(nLin, nCol, "Sair", oPnl, bFecha, 090,017,,,,.T.,,"",,,,.F. )
+
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Criação da função que processa e aplica as condições de filtro no Browse.
+/*/{Protheus.doc} User Function fAtualiza
+Atualiza a query do browse e contabiliza registros da ZLO
+/*/
+User Function fAtualiza(oBrowse)
+    // 1. Variaveis Local
+    Local cFiltro := "" as Character
+
+    // 2. Variaveis Private (Nenhuma neste escopo)
+
+    If ! Empty(dFilDatIni) .and. ! Empty(dFilDatFim)
+        If ! Empty(cFiltro); cFiltro += " .AND. "; Endif
+        cFiltro += "DTOS(ZLO->ZLO_DATA) >= '"+ DTOS(dFilDatIni) +"' .AND. DTOS(ZLO->ZLO_DATA) <= '"+ DTOS(dFilDatFim) +"' "
+    Endif
+
+    If ! ("TODOS" $ cFilTPL)
+        If ! Empty(cFiltro); cFiltro += " .AND. "; Endif
+        cFiltro += "AllTrim(ZLO->ZLO_TPLOG) == '"+ AllTrim(cFilTPL) +"' "
+    Endif
+
+    // Jean Michel Kremer Oviedo - 12/05/2026 - Regra de filtro para o campo ZLO_NOTA.
+    If ! Empty(cFilNota)
+        If ! Empty(cFiltro); cFiltro += " .AND. "; Endif
+        cFiltro += "ZLO->ZLO_NOTA == '"+ Alltrim(cFilNota) +"' "
+    Endif
+
+    If ! Empty(cFilFilial)
+        If ! Empty(cFiltro); cFiltro += " .AND. "; Endif
+        cFiltro += "ZLO->ZLO_FILIAL == '"+ Alltrim(cFilFilial) +"' "
+    Endif
+
+    If ! Empty(cFiltro); cFiltro += " .AND. "; Endif
+    cFiltro += "(ZLO->ZLO_MODELO == '76' .OR. 'WFLOW' $ ZLO->ZLO_ORIGEM .OR. ZLO->ZLO_ORIGEM $ 'SF1|SF2') "
+
+    oBrowse:CleanFilter()
+    If !Empty(cFiltro)
+        oBrowse:SetFilterDefault(cFiltro)
+    EndIf
+    oBrowse:Refresh(.T.)
+
+    dbSelectArea("ZLO")
+    COUNT TO nTotReg
+    dbGoTop()
+    Eval( bAtuMsg, cValToChar(nTotReg) + " registro(s)" )
+
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Adaptação do MenuDef para ser compatível com a chamada de log no novo layout.
+/*/{Protheus.doc} User Function MenuDef
+Menu de opcoes na funcao monWFLog
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 2.0
+@type function
+/*/
+User Function MenuDef()
+    // 1. Variaveis Local
+    Local aRotina := {} as Array
+    
+    // 2. Variaveis Private (Nenhuma neste escopo)
+
+    ADD OPTION aRotina TITLE "Visualizar" ACTION "VIEWDEF.custom.faturamento.mvc.monwflowlog.monWFLog" OPERATION 2 ACCESS 0
+
+Return aRotina
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - ModelDef inalterado, mantido para suportar o ViewDef.
+/*/{Protheus.doc} User Function ModelDef
+Modelo de dados na funcao monWFLog
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 2.0
+@type function
+/*/
+User Function ModelDef()
+    // 1. Variaveis Local
+    Local oStruct := FWFormStruct(1, cAliasMVC) as Object
+    Local oModel  := Nil as Object
+    Local bPre    := Nil as Codeblock
+    Local bPos    := Nil as Codeblock
+    Local bCancel := Nil as Codeblock
+
+    // 2. Variaveis Private (Nenhuma neste escopo)
+
+    oModel := MPFormModel():New("monWFLogModel", bPre, bPos, /*bCommit*/, bCancel)
+    oModel:AddFields("ZLOMASTER", /*cOwner*/, oStruct)
+    oModel:SetDescription("Modelo de dados - " + cTitulo)
+    oModel:GetModel("ZLOMASTER"):SetDescription("Dados de - " + cTitulo)
+    oModel:SetPrimaryKey({"ZLO_FILIAL", "ZLO_NOTA", "ZLO_SERIE"}) 
+    
+Return oModel
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - ViewDef inalterado.
+/*/{Protheus.doc} User Function ViewDef
+Visualizacao de dados na funcao monWFLog
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 2.0
+@type function
+/*/
+User Function ViewDef()
+    // 1. Variaveis Local
+    Local oModel  := FWLoadModel("custom.faturamento.mvc.monwflowlog.monWFLog") as Object
+    Local oStruct := FWFormStruct(2, cAliasMVC) as Object
+    Local oView   := Nil as Object
+
+    // 2. Variaveis Private (Nenhuma neste escopo)
+
+    oView := FWFormView():New()
+    oView:SetModel(oModel)
+    oView:AddField("VIEW_ZLO", oStruct, "ZLOMASTER")
+    oView:CreateHorizontalBox("TELA" , 100 )
+    oView:SetOwnerView("VIEW_ZLO", "TELA")
+
+Return oView
+
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Ajuste dos campos da tabela ZLO conforme o dicionário de dados oficial fornecido.
+/*/{Protheus.doc} User Function ZLOMock
+Carga de dados fictícios na ZLO para testes de mensagens do WFlow.
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 1.6
+@type function
+/*/
+User Function ZLOMock()
+    Local aCarga := {} as Array
+    Local nI     := 0  as Numeric
+    Local cHora  := "" as Character
+
+    cHora := Left(Time(), 8)
+
+    // -------------------------------------------------------------------------
+    // Estrutura do array de carga (ordem conforme dicionário ZLO):
+    // -------------------------------------------------------------------------
+    // [1]  ZLO_FILIAL  - Filial                     (C/2)
+    // [2]  ZLO_NOTA    - Número da Nota Fiscal       (C/9)
+    // [3]  ZLO_SERIE   - Série da Nota Fiscal        (C/3)
+    // [4]  ZLO_ESPECI  - Espécie da Nota Fiscal      (C/5)
+    // [5]  ZLO_TPLOG   - Tipo de Log                 (C/20)
+    // [6]  ZLO_ORIGEM  - Origem da NF: SF2=Saída /
+    //                    SF1=Entrada                 (C/15)
+    // [7]  ZLO_CHAVE   - Chave da Nota Fiscal        (C/44)
+    // [8]  ZLO_DATA    - Data de Envio ao WFlow      (D/8)
+    // [9]  ZLO_HORA    - Hora de Envio ao WFlow      (C/8)
+    // [10] ZLO_MODELO  - Modelo NF-e                 (C/2)
+    //                    55=NF-e / 65=NFC-e
+    // [11] ZLO_ERRO    - Mensagem do SEFAZ /
+    //                    Log de Erro (Memo)          (M/254)
+    // [12] ZLO_CODFOR  - Código do Cliente ou
+    //                    Fornecedor                  (C/6)
+    // [13] ZLO_LOJFOR  - Loja do Cliente ou
+    //                    Fornecedor                  (C/2)
+    // [14] ZLO_RSOCIA  - Razão Social                (C/60)
+    // [15] ZLO_CNPJC   - CNPJ do Emitente            (C/14)
+    // [16] ZLO_XML     - Conteúdo XML da NF sem
+    //                    protocolo (protNFe) (Memo)  (M/10)
+    // [17] ZLO_USER    - Usuário                     (C/60)
+    // [18] ZLO_PEDIDO  - Pedido                      (C/6)
+    // [19] ZLO_PRODUT  - Produto                     (C/15)
+    // [20] ZLO_DTERRO  - Data de Retorno do WFlow    (D/8)
+    // -------------------------------------------------------------------------
+    // Campos previstos na documentação sem campo ZLO disponível:
+    // - Ambiente   : Ambiente SEFAZ (1=Produção / 2=Homologação)
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Protocolo  : XML com protNFe (protocolo de autorização)
+    //                TODO: avaliar uso de ZLO_XML ou criação de campo dedicado
+    // - Recibo     : Recibo enviado pelo SEFAZ
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Hora Retorno: Hora do retorno do WFlow
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Versão     : Versão da NFGas
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Ordem      : Ordem das mensagens salvas (4 dígitos)
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Tipo       : E=Envio / R=Retorno
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Lote       : Número do lote de transmissão
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // - Código     : Código de envio/retorno
+    //                TODO: verificar se há campo disponível na ZLO ou criar
+    // -------------------------------------------------------------------------
+
+    // 1. Log de Lote em Processamento (Vinculado a Nota 000000002 da ZMO)
+    //    Origem SF2 = Saída (nota gerada no Protheus)
+    aAdd(aCarga, {;
+        xFilial("ZLO")                  ,; // [1]  ZLO_FILIAL
+        "000000002"                     ,; // [2]  ZLO_NOTA
+        "1  "                           ,; // [3]  ZLO_SERIE
+        "NF   "                         ,; // [4]  ZLO_ESPECI  - TODO: ajustar espécie conforme uso real
+        "PROCESSAMENTO"                 ,; // [5]  ZLO_TPLOG
+        "SF2"                           ,; // [6]  ZLO_ORIGEM  - SF2=Saída / SF1=Entrada
+        Space(44)                       ,; // [7]  ZLO_CHAVE   - TODO: informar chave real do XML quando disponível
+        dDataBase                       ,; // [8]  ZLO_DATA    - Data de Envio ao WFlow
+        cHora                           ,; // [9]  ZLO_HORA    - Hora de Envio ao WFlow
+        "55"                            ,; // [10] ZLO_MODELO  - 55=NF-e / 65=NFC-e
+        "Lote em processamento no WFlow",; // [11] ZLO_ERRO    - Mensagem SEFAZ / Log
+        Space(6)                        ,; // [12] ZLO_CODFOR  - TODO: informar código do cliente/fornecedor quando disponível
+        Space(2)                        ,; // [13] ZLO_LOJFOR  - TODO: informar loja do cliente/fornecedor quando disponível
+        Space(60)                       ,; // [14] ZLO_RSOCIA  - TODO: informar razão social quando disponível
+        Space(14)                       ,; // [15] ZLO_CNPJC   - TODO: informar CNPJ do emitente quando disponível
+        Space(10)                       ,; // [16] ZLO_XML     - TODO: informar XML sem protNFe quando disponível
+        cUserName                       ,; // [17] ZLO_USER
+        Space(6)                        ,; // [18] ZLO_PEDIDO  - TODO: informar número do pedido quando disponível
+        Space(15)                       ,; // [19] ZLO_PRODUT  - TODO: informar código do produto quando disponível
+        dDataBase                       }) // [20] ZLO_DTERRO  - Data de Retorno do WFlow
+
+    // 2. Log de Autorização (Vinculado a Nota 000000003 da ZMO)
+    //    Origem SF2 = Saída (nota gerada no Protheus)
+    aAdd(aCarga, {;
+        xFilial("ZLO")                  ,; // [1]  ZLO_FILIAL
+        "000000003"                     ,; // [2]  ZLO_NOTA
+        "1  "                           ,; // [3]  ZLO_SERIE
+        "NF   "                         ,; // [4]  ZLO_ESPECI  - TODO: ajustar espécie conforme uso real
+        "AUTORIZADO"                    ,; // [5]  ZLO_TPLOG
+        "SF2"                           ,; // [6]  ZLO_ORIGEM  - SF2=Saída / SF1=Entrada
+        Space(44)                       ,; // [7]  ZLO_CHAVE   - TODO: informar chave real do XML quando disponível
+        dDataBase                       ,; // [8]  ZLO_DATA    - Data de Envio ao WFlow
+        cHora                           ,; // [9]  ZLO_HORA    - Hora de Envio ao WFlow
+        "55"                            ,; // [10] ZLO_MODELO  - 55=NF-e / 65=NFC-e
+        "Autorizado o uso da NFGas"     ,; // [11] ZLO_ERRO    - Mensagem SEFAZ / Log
+        Space(6)                        ,; // [12] ZLO_CODFOR  - TODO: informar código do cliente/fornecedor quando disponível
+        Space(2)                        ,; // [13] ZLO_LOJFOR  - TODO: informar loja do cliente/fornecedor quando disponível
+        Space(60)                       ,; // [14] ZLO_RSOCIA  - TODO: informar razão social quando disponível
+        Space(14)                       ,; // [15] ZLO_CNPJC   - TODO: informar CNPJ do emitente quando disponível
+        Space(10)                       ,; // [16] ZLO_XML     - TODO: informar XML sem protNFe quando disponível
+        cUserName                       ,; // [17] ZLO_USER
+        Space(6)                        ,; // [18] ZLO_PEDIDO  - TODO: informar número do pedido quando disponível
+        Space(15)                       ,; // [19] ZLO_PRODUT  - TODO: informar código do produto quando disponível
+        dDataBase                       }) // [20] ZLO_DTERRO  - Data de Retorno do WFlow
+
+    // 3. Log de Rejeição (Vinculado a Nota 000000004 da ZMO)
+    //    Origem SF1 = Entrada (nota recebida de terceiros)
+    aAdd(aCarga, {;
+        xFilial("ZLO")                  ,; // [1]  ZLO_FILIAL
+        "000000004"                     ,; // [2]  ZLO_NOTA
+        "1  "                           ,; // [3]  ZLO_SERIE
+        "NF   "                         ,; // [4]  ZLO_ESPECI  - TODO: ajustar espécie conforme uso real
+        "REJEICAO"                      ,; // [5]  ZLO_TPLOG
+        "SF1"                           ,; // [6]  ZLO_ORIGEM  - SF2=Saída / SF1=Entrada
+        Space(44)                       ,; // [7]  ZLO_CHAVE   - TODO: informar chave real do XML quando disponível
+        dDataBase                       ,; // [8]  ZLO_DATA    - Data de Envio ao WFlow
+        cHora                           ,; // [9]  ZLO_HORA    - Hora de Envio ao WFlow
+        "55"                            ,; // [10] ZLO_MODELO  - 55=NF-e / 65=NFC-e
+        "Rejeicao: Falha no Schema XML" ,; // [11] ZLO_ERRO    - Mensagem SEFAZ / Log
+        Space(6)                        ,; // [12] ZLO_CODFOR  - TODO: informar código do cliente/fornecedor quando disponível
+        Space(2)                        ,; // [13] ZLO_LOJFOR  - TODO: informar loja do cliente/fornecedor quando disponível
+        Space(60)                       ,; // [14] ZLO_RSOCIA  - TODO: informar razão social quando disponível
+        Space(14)                       ,; // [15] ZLO_CNPJC   - TODO: informar CNPJ do emitente quando disponível
+        Space(10)                       ,; // [16] ZLO_XML     - TODO: informar XML sem protNFe quando disponível
+        cUserName                       ,; // [17] ZLO_USER
+        Space(6)                        ,; // [18] ZLO_PEDIDO  - TODO: informar número do pedido quando disponível
+        Space(15)                       ,; // [19] ZLO_PRODUT  - TODO: informar código do produto quando disponível
+        dDataBase                       }) // [20] ZLO_DTERRO  - Data de Retorno do WFlow
+
+    // Gravação na tabela
+    For nI := 1 To Len(aCarga)
+        RecLock("ZLO", .T.)
+            ZLO->ZLO_FILIAL  := aCarga[nI][1]
+            ZLO->ZLO_NOTA    := aCarga[nI][2]
+            ZLO->ZLO_SERIE   := aCarga[nI][3]
+            ZLO->ZLO_ESPECI  := aCarga[nI][4]
+            ZLO->ZLO_TPLOG   := aCarga[nI][5]
+            ZLO->ZLO_ORIGEM  := aCarga[nI][6]
+            ZLO->ZLO_CHAVE   := aCarga[nI][7]
+            ZLO->ZLO_DATA    := aCarga[nI][8]
+            ZLO->ZLO_HORA    := aCarga[nI][9]
+            ZLO->ZLO_MODELO  := aCarga[nI][10]
+            ZLO->ZLO_ERRO    := aCarga[nI][11]
+            ZLO->ZLO_CODFOR  := aCarga[nI][12]
+            ZLO->ZLO_LOJFOR  := aCarga[nI][13]
+            ZLO->ZLO_RSOCIA  := aCarga[nI][14]
+            ZLO->ZLO_CNPJC   := aCarga[nI][15]
+            ZLO->ZLO_XML     := aCarga[nI][16]
+            ZLO->ZLO_USER    := aCarga[nI][17]
+            ZLO->ZLO_PEDIDO  := aCarga[nI][18]
+            ZLO->ZLO_PRODUT  := aCarga[nI][19]
+            ZLO->ZLO_DTERRO  := aCarga[nI][20]
+        ZLO->(MsUnlock())
+    Next nI
+
+    MsgInfo("Carga de logs concluída na tabela ZLO!", "Mock WFlow Log")
+Return Nil

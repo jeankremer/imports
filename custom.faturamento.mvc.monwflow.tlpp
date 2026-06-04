@@ -1,0 +1,2192 @@
+//Bibliotecas
+#Include "tlpp-core.th"
+#Include "FWMVCDef.ch"
+#Include "Totvs.ch"
+#INCLUDE "protheus.ch"
+
+//Declaração da namespace
+Namespace custom.faturamento.mvc.monwflow
+
+//Variaveis Estaticas
+Static cTitulo := "Monitor WFlow - NFGás Modelo 76" as Character
+Static cAliasMVC := "ZMO" as Character
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Criação do Monitor WFlow principal.
+/*/{Protheus.doc} User Function MONWFLOW
+Monitor de Integração WFlow NFGás Modelo 76
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function MONWFLOW()
+    Local aArea   := FWGetArea() as Array
+    Local oBrowse := Nil as Object
+     // Jean Michel Kremer Oviedo - 27/05/2026 - Array para a pesquisa (Seek) no Browse MVC
+    Local aSeek   := {} as Array
+    Private aRotina := {} as Array
+   
+    
+
+    SetFunName("MONWFLOW")
+
+    //Definicao do menu
+    aRotina := custom.faturamento.mvc.monwflow.u_MenuDef()
+
+    // Jean Michel Kremer Oviedo - 27/05/2026 - Configuracao do array de pesquisa customizado (Seek)
+    // Formato: { Titulo da Busca, { { Expressao, Tipo, Tamanho, Decimal, Titulo, Picture, Nome_Do_Campo } }, Ordem_Indice_Dicionario }
+    aAdd(aSeek, {GetSX3Cache("ZMO_NOTA", "X3_TITULO"), {{"", GetSX3Cache("ZMO_NOTA", "X3_TIPO"), GetSX3Cache("ZMO_NOTA", "X3_TAMANHO"), GetSX3Cache("ZMO_NOTA", "X3_DECIMAL"), AllTrim(GetSX3Cache("ZMO_NOTA", "X3_TITULO")), AllTrim(GetSX3Cache("ZMO_NOTA", "X3_PICTURE")), "ZMO_NOTA"}}, 1 } )
+    aAdd(aSeek, {GetSX3Cache("ZMO_CHAVE", "X3_TITULO"), {{"", GetSX3Cache("ZMO_CHAVE", "X3_TIPO"), GetSX3Cache("ZMO_CHAVE", "X3_TAMANHO"), GetSX3Cache("ZMO_CHAVE", "X3_DECIMAL"), AllTrim(GetSX3Cache("ZMO_CHAVE", "X3_TITULO")), AllTrim(GetSX3Cache("ZMO_CHAVE", "X3_PICTURE")), "ZMO_CHAVE"}}, 2 } )
+
+    //Instanciando o browse
+    oBrowse := FWMBrowse():New()
+    oBrowse:SetAlias(cAliasMVC)
+    oBrowse:SetDescription(cTitulo)
+    oBrowse:DisableDetails()
+    
+    // Jean Michel Kremer Oviedo - 27/05/2026 - Habilita a lupa de pesquisa injetando o aSeek configurado
+    oBrowse:SetSeek(.T., aSeek)
+
+    oBrowse:AddLegend("Empty(ZMO->ZMO_PROT) .And. Empty(ZMO->ZMO_MSG)", "RED",   "Não transmitida")
+    oBrowse:AddLegend("!Empty(ZMO->ZMO_CHAVE) .And. Empty(ZMO->ZMO_PROT)", "BLUE",  "Transmitida")
+    oBrowse:AddLegend("!Empty(ZMO->ZMO_PROT)", "GREEN", "Autorizada")
+    oBrowse:AddLegend("!Empty(ZMO->ZMO_MSG) .And. Empty(ZMO->ZMO_PROT)", "BLACK", "Rejeitada / Erro")
+
+    //Ativa a Browse
+    oBrowse:Activate()
+
+    FWRestArea(aArea)
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Criação do MenuDef com todas as opções da documentação.
+// Jean Michel Kremer Oviedo - 06/05/2026 - Apontamento da ação para a nova U_WFVisual.
+// Jean Michel Kremer Oviedo - 26/05/2026 - Inclusão do botão Legenda em Outras Ações.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Inclusão da opção de checagem de validade do certificado no menu.
+// Jean Michel Kremer Oviedo - 04/06/2026 - Inclusão da opção de cancelamento de NFGás no menu.
+/*/{Protheus.doc} User Function MenuDef
+Menu de opcoes na funcao monWFlow
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function MenuDef()
+    Local aRotina := {} as Array
+
+    ADD OPTION aRotina TITLE "Visualizar"           ACTION "custom.faturamento.mvc.monwflow.u_WFVisual"  OPERATION 2 ACCESS 0
+    ADD OPTION aRotina TITLE "Transmitir"           ACTION "custom.faturamento.mvc.monwflow.u_WFTransm"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Certificado digital"  ACTION "custom.faturamento.mvc.monwflow.u_WFCertif"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Parâmetros"           ACTION "custom.faturamento.mvc.monwflow.u_WFParam"   OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Status Sefaz"         ACTION "custom.faturamento.mvc.monwflow.u_WFStatus"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Monitorar"            ACTION "custom.faturamento.mvc.monwflow.u_WFMonitor" OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Imprimir"             ACTION "custom.faturamento.mvc.monwflow.u_WFImprim"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Exportar XML"         ACTION "custom.faturamento.mvc.monwflow.u_WFExpXML"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Inutilizar"           ACTION "custom.faturamento.mvc.monwflow.u_WFInutil"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Legenda"              ACTION "custom.faturamento.mvc.monwflow.u_WFLegZMO"  OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Validade Certificado" ACTION "custom.faturamento.mvc.monwflow.u_WFCertExp" OPERATION 4 ACCESS 0
+    ADD OPTION aRotina TITLE "Cancelar NF"          ACTION "custom.faturamento.mvc.monwflow.u_WFCancel"  OPERATION 4 ACCESS 0
+
+Return aRotina
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Criação do ModelDef de visualização (Modelo 3).
+// Jean Michel Kremer Oviedo - 04/06/2026 - Instalação da classe de eventos externos MVCEvents no ModelDef.
+/*/{Protheus.doc} User Function ModelDef
+Modelo de dados na funcao monWFlow
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function ModelDef()
+    Local oStruct := FWFormStruct(1, cAliasMVC) as Object
+    Local oStruZLO:= FWFormStruct(1, "ZLO") as Object
+    Local aRelation := {} as Array
+    Local oModel  := Nil as Object
+    Local bPre    := Nil as Codeblock
+    Local bPos    := Nil as Codeblock
+    Local bCancel := Nil as Codeblock
+
+    //Cria o modelo de dados para visualização
+    oModel := MPFormModel():New("monWFlowModel", bPre, bPos, /*bCommit*/, bCancel)
+    
+    // Jean Michel Kremer Oviedo - 12/05/2026 - Alteração do id do componente para ZMOMASTER e definição das chaves da ZMO.
+    oModel:AddFields("ZMOMASTER", /*cOwner*/, oStruct)
+    // Jean Michel Kremer Oviedo - 27/05/2026 - Inclusão da Grid de logs na visualização MVC.
+    oModel:AddGrid("ZLODETAIL", "ZMOMASTER", oStruZLO)
+    oModel:SetDescription("Modelo de dados - " + cTitulo)
+    oModel:GetModel("ZMOMASTER"):SetDescription("Dados de - " + cTitulo)
+    oModel:GetModel("ZLODETAIL"):SetDescription("Grid de Logs - ZLO")
+    oModel:SetPrimaryKey({"ZMO_FILIAL", "ZMO_NOTA", "ZMO_SERIE"})
+
+    // Relacionamento Cabeçalho x Itens (ZMO x ZLO)
+    aAdd(aRelation, {"ZLO_FILIAL", "FWxFilial('ZLO')"} )
+    aAdd(aRelation, {"ZLO_NOTA",   "ZMO_NOTA"} )
+    aAdd(aRelation, {"ZLO_SERIE",  "ZMO_SERIE"} )
+    oModel:SetRelation("ZLODETAIL", aRelation, ZLO->(IndexKey(1)))
+
+    // Jean Michel Kremer Oviedo - 04/06/2026 - Instalação da classe de eventos externos MVCEvents no ModelDef.
+    oModel:InstallEvent("MVCEvents", /*cOwner*/, custom.faturamento.mvc.monwflowevents.MVCEvents():New())
+
+Return oModel
+    
+Return oModel
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Criação do ViewDef.
+/*/{Protheus.doc} User Function ViewDef
+Visualizacao de dados na funcao monWFlow
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function ViewDef()
+    Local oModel  := FWLoadModel("custom.faturamento.mvc.monwflow.monWFlow") as Object
+    Local oStruct := FWFormStruct(2, cAliasMVC) as Object
+    Local oStruZLO:= FWFormStruct(2, "ZLO") as Object
+    Local oView   := Nil as Object
+
+    //Cria a visualizacao na tela
+    oView := FWFormView():New()
+    oView:SetModel(oModel)
+    
+    // Jean Michel Kremer Oviedo - 12/05/2026 - Alteração do ID da view para corresponder ao novo modelo da ZMO.
+    oView:AddField("VIEW_ZMO", oStruct, "ZMOMASTER")
+    // Jean Michel Kremer Oviedo - 27/05/2026 - Configuração da Grid ZLO na tela.
+    oView:AddGrid("VIEW_ZLO", oStruZLO, "ZLODETAIL")
+    
+    oView:CreateHorizontalBox("CABEC" , 40 )
+    oView:CreateHorizontalBox("GRID" , 60 )
+    oView:SetOwnerView("VIEW_ZMO", "CABEC")
+    oView:SetOwnerView("VIEW_ZLO", "GRID")
+
+    // Ativando o campo de pesquisar e ativando o botão de Filtrar na Grid de Logs
+    oView:SetViewProperty("VIEW_ZLO", "GRIDSEEK",   {.T.})
+    oView:SetViewProperty("VIEW_ZLO", "GRIDFILTER", {.T.})
+
+Return oView
+
+
+
+
+/*/{Protheus.doc} User Function WFCertif
+Registra o certificado digital da empresa no WFlow via POST (multipart/form-data) utilizando HTTPSPost.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 3.4
+@type function
+/*/
+User Function WFCertif()
+    // 1. Variáveis Local
+    Local cArquivo   := "" as Character
+    Local cPass     := Space(50) as Character
+    Local aParamBox  := {} as Array
+    Local aRet       := {} as Array
+    Local cTokenAuth := "" as Character
+    Local cFileName  := "" as Character
+    Local cServerDir := "" as Character
+    Local cServerFile:= "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    cArquivo := cGetFile("Certificado Digital (*.pfx)|*.pfx|", "Selecione o Certificado", 0, "C:\", .F., GETF_LOCALHARD, .T., .T.)
+
+    If !Empty(cArquivo)
+        aAdd(aParamBox, {1, "Senha do Certificado", cPass, "", "", "", "", 50, .T.})
+
+        If ParamBox(aParamBox, "Autenticação do Certificado", @aRet)
+            cPass := AllTrim(aRet[1])
+
+            // Jean Michel Kremer Oviedo - 20/05/2026 - Remoção do hardcode de CNPJ e leitura dinâmica do token por filial via parâmetro XM_CLTOKEN.
+            cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+            If Empty(cTokenAuth)
+                MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN para esta filial.", "Erro de Integração")
+                Return Nil
+            EndIf
+
+            cFileName   := SubStr(cArquivo, RAt("\", cArquivo) + 1)
+            cServerDir  := "\spool\" 
+            cServerFile := cServerDir + cFileName 
+
+            If CpyT2S(cArquivo, cServerDir)
+                MsgRun("Enviando certificado para o w/Flow via HTTPSPost...", "Processando", {|| custom.faturamento.mvc.monwflow.u_WFSendCert(cServerFile, cPass, cTokenAuth) })
+                FErase(cServerFile) 
+            Else
+                MsgStop("Falha ao copiar o arquivo para o AppServer. A pasta \spool\ pode estar sem permissão.", "Erro")
+            EndIf
+        EndIf
+    Else
+        MsgStop("Operação cancelada. Nenhum certificado foi selecionado.", "Atenção")
+    EndIf
+Return Nil
+
+
+// Jean Michel Kremer Oviedo - 19/05/2026 - Lógica isolada para envio multipart/form-data.
+/*/{Protheus.doc} User Function WFSendCert
+Função auxiliar para processamento e envio do certificado via HTTPSPost.
+@author Jean Michel Kremer Oviedo
+@since 19/05/2026
+@version 1.0
+@type function
+/*/
+User Function WFSendCert(cServerDir, cPass, cTokenAuth)
+    // 1. Variáveis Local
+    Local cURL       := "https://app-hom.importaxml.com.br/api/v1/certificates/" as Character
+    Local nTimeOut   := 120 as Numeric
+    Local aHeadOut   := {} as Array
+    Local cHeadRet   := "" as Character
+    Local cPostRet   := "" as Character
+    Local cPostParms := "" as Character
+    Local cBoundary  := "----ProtheusFormBoundary" + StrTran(Time(), ":", "") as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    AAdd(aHeadOut, "x-api-key: " + cTokenAuth)
+    AAdd(aHeadOut, "Content-Type: multipart/form-data; boundary=" + cBoundary)
+
+    cPostParms := "--" + cBoundary + CRLF
+    cPostParms += 'Content-Disposition: form-data; name="password"' + CRLF
+    cPostParms += CRLF
+    cPostParms += cPass + CRLF
+    
+    cPostParms += "--" + cBoundary + CRLF
+    cPostParms += 'Content-Disposition: form-data; name="file"; filename="' + cServerDir + '"' + CRLF
+    cPostParms += 'Content-Type: application/x-pkcs12' + CRLF
+    cPostParms += CRLF
+    
+    cPostParms += "--" + cBoundary + "--" + CRLF
+
+    cPostRet := HTTPSPost(cURL, "", "", "", "", cPostParms, nTimeOut, aHeadOut, @cHeadRet)
+
+    If !Empty(cPostRet)
+        MsgInfo("Comunicação completada! Retorno do Servidor: " + cPostRet, "WFlow - Post")
+    Else
+        MsgStop("Falha ao comunicar com o servidor ou limite de tempo excedido.", "WFlow - Falha HTTPSPost")
+    EndIf
+Return Nil
+
+
+/*/{Protheus.doc} User Function WFParam
+Permite registrar o certificado digital da empresa no WFlow
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+// Jean Michel Kremer Oviedo - 13/05/2026 - Implementação da gravação dos parâmetros de Endpoints do WFlow no SX6.
+User Function WFParam()
+    Local aParamBox := {} as Array
+    Local aRet      := {} as Array
+    Local nAmbiente := GetMV("XM_WFAMB", .F., 1) as Numeric
+    Local cEpCert   := GetMV("XM_WFEPCE", .F., Space(50)) as Character
+    Local cEpTransm := GetMV("XM_WFEPTR", .F., "/api/v1/nfgas/") as Character
+    Local cEpStatus := GetMV("XM_WFEPST", .F., Space(50)) as Character
+    Local cEpMonit  := GetMV("XM_WFEPMO", .F., Space(50)) as Character
+
+    aAdd(aParamBox, {2, "Ambiente", nAmbiente, {"1-Produção", "2-Homologação"}, 50, "", .F.})
+    aAdd(aParamBox, {1, "EP Certificado", cEpCert,   "", "", "", "", 50, .F.})
+    aAdd(aParamBox, {1, "EP Transmissão", cEpTransm, "", "", "", "", 50, .F.})
+    aAdd(aParamBox, {1, "EP Status Sefaz",cEpStatus, "", "", "", "", 50, .F.})
+    aAdd(aParamBox, {1, "EP Monitor",      cEpMonit,  "", "", "", "", 50, .F.})
+
+    If ParamBox(aParamBox, "Parâmetros WFlow", @aRet)
+        PutMV("XM_WFAMB",  aRet[1])
+        PutMV("XM_WFEPCE", aRet[2])
+        PutMV("XM_WFEPTR", aRet[3])
+        PutMV("XM_WFEPST", aRet[4])
+        PutMV("XM_WFEPMO", aRet[5])
+        MsgInfo("Parâmetros gravados com sucesso.", "WFlow - Parâmetros")
+    EndIf
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+/*/{Protheus.doc} User Function WFStatus
+Exibe as informações sobre os ambientes do Sefaz.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.1
+@type function
+/*/
+User Function WFStatus()
+    // 1. Variáveis Local
+    Local nAmbiente  := GetMV("XM_WFAMB", .F., 2) as Numeric
+    Local cTokenAuth := "" as Character
+    Local cUrlBase   := IIf(nAmbiente == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br") as Character
+    Local cEndpoint  := "/v1/nfgas/status-sefaz?tpAmb=" as Character
+    Local aHeader    := {} as Array
+    Local oRest      := Nil as Object
+    Local cResponse  := "" as Character
+    Local oJsonRet   := Nil as Object
+    Local cMsgStatus := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+    
+    cEndpoint += cValToChar(nAmbiente)
+
+    // Jean Michel Kremer Oviedo - 20/05/2026 - Leitura dinâmica do token via parâmetro XM_CLTOKEN.
+    cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+    If Empty(cTokenAuth)
+        MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN.", "Erro de Integração")
+        Return Nil
+    EndIf
+
+    aAdd(aHeader, "x-api-key: " + cTokenAuth)
+    
+    oRest := FWRest():New(cUrlBase + cEndpoint)
+    oRest:setPath("") 
+
+    If oRest:Get(aHeader)
+        cResponse := oRest:GetResult()
+        
+        oJsonRet := JsonObject():New()
+        oJsonRet:FromJson(cResponse)
+
+        If ValType(oJsonRet:GetJsonObject("data")) != "U"
+            cMsgStatus := "Status SEFAZ (" + cValToChar(nAmbiente) + "): " + CRLF + CRLF
+            cMsgStatus += "Código: " + cValToChar(oJsonRet:GetJsonObject("data")["cStat"]) + CRLF
+            cMsgStatus += "Motivo: " + oJsonRet:GetJsonObject("data")["xMotivo"] + CRLF
+            cMsgStatus += "Tempo Resposta: " + oJsonRet:GetJsonObject("data")["dhRecbto"]
+            
+            MsgInfo(cMsgStatus, "WFlow - Status Sefaz")
+        Else
+            MsgStop("Falha ao ler o data do JSON de retorno.", "WFlow - Erro")
+        EndIf
+        
+        FreeObj(oJsonRet)
+    Else
+        MsgStop("Falha de comunicacao REST: " + oRest:GetLastError(), "WFlow - Erro")
+    EndIf
+
+    FreeObj(oRest)
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 20/05/2026 - Implementação da gravação de erro na tabela ZLO e passagem de parâmetro por referência.
+// Jean Michel Kremer Oviedo - 26/05/2026 - Refatoração da função WFTransm para incluir a gravação inicial na tabela ZMO após transmissão.
+// Jean Michel Kremer Oviedo - 26/05/2026 - Correcao da duplicidade na ZMO, truncamento do Tipo de Log (para ENVIADO) e preenchimento dos dados do cliente na ZLO.
+// Jean Michel Kremer Oviedo - 26/05/2026 - Alteração para gravar o JSON de envio temporariamente no campo ZMO_XML em formato Base64 para viabilizar testes.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+// Jean Michel Kremer Oviedo - 04/06/2026 - Ajuste para receber parâmetros do Job e ocultar interface na execução automática em background.
+/*/{Protheus.doc} User Function WFTransm
+Transmite manualmente uma sequencia de notas fiscais ou automaticamente via Job.
+@author Jean Michel Kremer Oviedo
+@since 06/05/2026
+@version 2.4
+@type function
+/*/
+User Function WFTransm(cNotaAuto, cSerieAuto, cChaveAuto, lAuto)
+    // 1. Variáveis Local
+    Local aParamBox := {} as Array
+    Local aRet      := {} as Array
+    Local cSerie    := Space(3) as Character
+    Local cDocIni   := Space(9) as Character
+    Local cDocFim   := Space(9) as Character
+    Local cQuery    := "" as Character
+    Local cAliasTRB := "" as Character
+    Local cBodyJson := "" as Character
+    Local cLoteJson := "" as Character
+    Local cErrorMsg := "" as Character
+    Local cRawResponse := "" as Character
+    Local lTransm   := .F. as Logical
+    Local nEnviadas := 0  as Numeric
+    Local nAmbiente := GetMV("XM_WFAMB", .F., 2) as Numeric 
+    Local cNomeCli  := "" as Character
+    Local cCgcCli   := "" as Character
+    Local cPedido   := "" as Character
+    Local cAliasDup := "" as Character
+    Local nRecZMO   := 0 as Numeric
+    Local nTamLote  := 30 as Numeric
+    Local nNumLote  := 1  as Numeric
+    Local aLoteSF2  := {} as Array
+    Local aLoteBody := {} as Array
+    Local nI        := 0  as Numeric
+    Local lExecuta  := .T. as Logical
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    Default lAuto      := .F.
+    Default cNotaAuto  := ""
+    Default cSerieAuto := ""
+
+    If !lAuto
+        aAdd(aParamBox, {1, "Série", cSerie, "", "", "", "", 3, .F.})
+        aAdd(aParamBox, {1, "Nota Inicial", cDocIni, "", "", "", "", 9, .F.})
+        aAdd(aParamBox, {1, "Nota Final", cDocFim, "", "", "", "", 9, .F.})
+
+        If ParamBox(aParamBox, "Transmitir NFGás WFlow", @aRet)
+            cSerie  := aRet[1]
+            cDocIni := aRet[2]
+            cDocFim := aRet[3]
+        Else
+            lExecuta := .F.
+        EndIf
+    Else
+        cSerie  := cSerieAuto
+        cDocIni := cNotaAuto
+        cDocFim := cNotaAuto
+    EndIf
+
+    If lExecuta
+        cAliasTRB := GetNextAlias()
+        cQuery := " SELECT R_E_C_N_O_ AS RECNO_SF2 "
+        cQuery += " FROM " + RetSqlName("SF2") + " "
+        cQuery += " WHERE F2_FILIAL = '" + xFilial("SF2") + "' "
+        cQuery += " AND F2_SERIE = '" + cSerie + "' "
+        cQuery += " AND F2_DOC >= '" + cDocIni + "' AND F2_DOC <= '" + cDocFim + "' "
+        cQuery += " AND F2_XFIMP = ' ' " 
+        cQuery += " AND D_E_L_E_T_ = ' ' "
+
+        cQuery := ChangeQuery(cQuery)
+        DbUseArea(.T., "TOPCONN", TcGenQry(,,cQuery), cAliasTRB, .T., .T.)
+
+        While !(cAliasTRB)->(Eof())
+            SF2->(DbGoto((cAliasTRB)->RECNO_SF2))
+
+            cBodyJson := custom.faturamento.mvc.monwflow.u_WFMntPay(nAmbiente)
+
+            aAdd(aLoteSF2, (cAliasTRB)->RECNO_SF2)
+            aAdd(aLoteBody, cBodyJson)
+
+            (cAliasTRB)->(DbSkip())
+
+            If Len(aLoteSF2) >= nTamLote .Or. (cAliasTRB)->(Eof())
+                
+                cLoteJson := "["
+                For nI := 1 To Len(aLoteBody)
+                    cLoteJson += aLoteBody[nI] + IIf(nI < Len(aLoteBody), ",", "")
+                Next nI
+                cLoteJson += "]"
+
+                For nI := 1 To Len(aLoteSF2)
+                    SF2->(DbGoto(aLoteSF2[nI]))
+
+                    nRecZMO   := 0
+                    cAliasDup := GetNextAlias()
+                    cQuery := "SELECT R_E_C_N_O_ AS REC_ZMO FROM " + RetSqlName("ZMO") + " WHERE ZMO_FILIAL='" + SF2->F2_FILIAL + "' AND ZMO_NOTA='" + SF2->F2_DOC + "' AND ZMO_SERIE='" + SF2->F2_SERIE + "' AND D_E_L_E_T_=' '"
+                    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasDup, .T., .T.)
+                    If !(cAliasDup)->(Eof())
+                        nRecZMO := (cAliasDup)->REC_ZMO
+                    EndIf
+                    (cAliasDup)->(DbCloseArea())
+
+                    DbSelectArea("ZMO")
+                    If nRecZMO > 0
+                        ZMO->(DbGoto(nRecZMO))
+                        RecLock("ZMO", .F.)
+                    Else
+                        RecLock("ZMO", .T.)
+                    EndIf
+                        ZMO->ZMO_FILIAL := SF2->F2_FILIAL
+                        ZMO->ZMO_NOTA   := SF2->F2_DOC
+                        ZMO->ZMO_SERIE  := SF2->F2_SERIE
+                        ZMO->ZMO_DTEMI  := SF2->F2_EMISSAO
+                        ZMO->ZMO_ESPECI := SF2->F2_ESPECIE
+                        ZMO->ZMO_ORIGEM := "2" 
+                        ZMO->ZMO_CODCLI := SF2->F2_CLIENTE
+                        ZMO->ZMO_LOJA   := SF2->F2_LOJA
+                        ZMO->ZMO_AMBIEN := cValToChar(nAmbiente)
+                        ZMO->ZMO_DTENV  := Date()
+                        ZMO->ZMO_HRENV  := Left(Time(), 5)
+                        ZMO->ZMO_XML     := aLoteBody[nI]
+                    ZMO->(MsUnlock())
+                Next nI
+                
+                lTransm := custom.faturamento.mvc.monwflow.u_WFSendApi(cLoteJson, @cErrorMsg, @cRawResponse)
+
+                For nI := 1 To Len(aLoteSF2)
+                    SF2->(DbGoto(aLoteSF2[nI]))
+                    cBodyJson := aLoteBody[nI]
+
+                    cPedido   := ""
+                    cAliasDup := GetNextAlias()
+                    cQuery := "SELECT TOP 1 D2_PEDIDO FROM " + RetSqlName("SD2") + " WHERE D2_FILIAL='" + SF2->F2_FILIAL + "' AND D2_DOC='" + SF2->F2_DOC + "' AND D2_SERIE='" + SF2->F2_SERIE + "' AND D_E_L_E_T_=' '"
+                    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasDup, .T., .T.)
+                    If !(cAliasDup)->(Eof())
+                        cPedido := (cAliasDup)->D2_PEDIDO
+                    EndIf
+                    (cAliasDup)->(DbCloseArea())
+
+                    DbSelectArea("SA1")
+                    SA1->(DbSetOrder(1))
+                    If SA1->(DbSeek(xFilial("SA1") + SF2->F2_CLIENTE + SF2->F2_LOJA))
+                        cNomeCli := SA1->A1_NOME
+                        cCgcCli  := SA1->A1_CGC
+                    Else
+                        cNomeCli := ""
+                        cCgcCli  := ""
+                    EndIf
+
+                    If lTransm
+                        RecLock("SF2", .F.)
+                            SF2->F2_XFIMP := "T" 
+                        SF2->(MsUnlock())
+                        
+                        DbSelectArea("ZLO")
+                        RecLock("ZLO", .T.)
+                            ZLO->ZLO_FILIAL  := SF2->F2_FILIAL
+                            ZLO->ZLO_NOTA    := SF2->F2_DOC
+                            ZLO->ZLO_SERIE   := SF2->F2_SERIE
+                            ZLO->ZLO_ESPECI  := SF2->F2_ESPECIE
+                            ZLO->ZLO_TPLOG   := "ENVIADO" 
+                            ZLO->ZLO_ORIGEM  := "SF2"
+                            ZLO->ZLO_DATA    := Date()
+                            ZLO->ZLO_HORA    := Time()
+                            ZLO->ZLO_MODELO  := "76"
+                            ZLO->ZLO_ERRO    := "Lote " + cValToChar(nNumLote) + " enviado para processamento no WFlow."
+                            ZLO->ZLO_USER    := cUserName
+                            ZLO->ZLO_CODFOR  := SF2->F2_CLIENTE
+                            ZLO->ZLO_LOJFOR  := SF2->F2_LOJA
+                            ZLO->ZLO_RSOCIA  := cNomeCli
+                            ZLO->ZLO_CNPJC   := cCgcCli
+                            ZLO->ZLO_PEDIDO  := cPedido
+                            ZLO->ZLO_XML     := cBodyJson
+                            ZLO->ZLO_RETAPI  := cRawResponse
+                        ZLO->(MsUnlock())
+                        
+                        nEnviadas++
+                    Else
+                        nRecZMO   := 0
+                        cAliasDup := GetNextAlias()
+                        cQuery := "SELECT R_E_C_N_O_ AS REC_ZMO FROM " + RetSqlName("ZMO") + " WHERE ZMO_FILIAL='" + SF2->F2_FILIAL + "' AND ZMO_NOTA='" + SF2->F2_DOC + "' AND ZMO_SERIE='" + SF2->F2_SERIE + "' AND D_E_L_E_T_=' '"
+                        DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasDup, .T., .T.)
+                        If !(cAliasDup)->(Eof())
+                            nRecZMO := (cAliasDup)->REC_ZMO
+                        EndIf
+                        (cAliasDup)->(DbCloseArea())
+
+                        DbSelectArea("ZMO")
+                        If nRecZMO > 0
+                            ZMO->(DbGoto(nRecZMO))
+                            RecLock("ZMO", .F.)
+                                ZMO->ZMO_MSG := Left("Lote " + cValToChar(nNumLote) + ": " + cErrorMsg, 254)
+                            ZMO->(MsUnlock())
+                        EndIf
+
+                        DbSelectArea("ZLO")
+                        RecLock("ZLO", .T.)
+                            ZLO->ZLO_FILIAL  := SF2->F2_FILIAL
+                            ZLO->ZLO_NOTA    := SF2->F2_DOC
+                            ZLO->ZLO_SERIE   := SF2->F2_SERIE
+                            ZLO->ZLO_ESPECI  := SF2->F2_ESPECIE
+                            ZLO->ZLO_TPLOG   := "REJEICAO"
+                            ZLO->ZLO_ORIGEM  := "SF2"
+                            ZLO->ZLO_DATA    := Date()
+                            ZLO->ZLO_HORA    := Time()
+                            ZLO->ZLO_MODELO  := "76"
+                            ZLO->ZLO_ERRO    := Left("Lote " + cValToChar(nNumLote) + " - Erro: " + cErrorMsg, 254)
+                            ZLO->ZLO_USER    := cUserName
+                            ZLO->ZLO_CODFOR  := SF2->F2_CLIENTE
+                            ZLO->ZLO_LOJFOR  := SF2->F2_LOJA
+                            ZLO->ZLO_RSOCIA  := cNomeCli
+                            ZLO->ZLO_CNPJC   := cCgcCli
+                            ZLO->ZLO_PEDIDO  := cPedido
+                            ZLO->ZLO_XML     := cBodyJson
+                            ZLO->ZLO_RETAPI  := cRawResponse
+                        ZLO->(MsUnlock())
+                    EndIf
+                Next nI
+
+                aSize(aLoteSF2, 0)
+                aSize(aLoteBody, 0)
+                nNumLote++
+            EndIf
+        EndDo
+
+        (cAliasTRB)->(DbCloseArea())
+
+        If !lAuto
+            MsgInfo("Processo concluído. Total de notas enviadas para o WFlow: " + cValToChar(nEnviadas), "WFlow - Transmissão")
+        EndIf
+    EndIf
+Return Nil
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Estrutura para Impressão.
+/*/{Protheus.doc} User Function WFImprim
+Impressão do DANFGAS baseado no XML.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function WFImprim()
+    Local cMsg := "Iniciando renderização e impressão do DANFGAS via XML Base64." as Character
+    
+    MsgInfo(cMsg, "WFlow - Imprimir")
+    // TODO: Lógica para converter Base64, ler tag ZX02:qrCode e disparar impressão
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 06/05/2026 - Refatoração para incluir parâmetros faltantes: Datas e CNPJ/CPF na exportação.
+// Jean Michel Kremer Oviedo - 26/05/2026 - Implementação da rotina de exportação física de XMLs autorizados decodificados de Base64.
+/*/{Protheus.doc} User Function WFExpXML
+Exporta os arquivos XML autorizados.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 1.0
+@type function
+/*/
+User Function WFExpXML()
+    // 1. Variáveis Local
+    Local aParamBox := {} as Array
+    Local aRet      := {} as Array
+    Local cSerie    := Space(3) as Character
+    Local cDocIni   := Space(9) as Character
+    Local cDocFim   := Space(9) as Character
+    Local cDirDest  := Space(60) as Character
+    Local dDataIni  := Date() as Date
+    Local dDataFim  := Date() as Date
+    Local cCgcIni   := Space(14) as Character
+    Local cCgcFim   := Repl("9", 14) as Character
+    Local cQuery    := "" as Character
+    Local cAliasTRB := "" as Character
+    Local cXmlDecod := "" as Character
+    Local cPathFile := "" as Character
+    Local nArquivos := 0 as Numeric
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    aAdd(aParamBox, {1, "Série", cSerie, "", "", "", "", 3, .F.})
+    aAdd(aParamBox, {1, "Nota Inicial", cDocIni, "", "", "", "", 9, .F.})
+    aAdd(aParamBox, {1, "Nota Final", cDocFim, "", "", "", "", 9, .F.})
+    aAdd(aParamBox, {6, "Diretório de Destino", cDirDest, "", "", "", "", 60, .F.})
+    aAdd(aParamBox, {2, "Data Inicial", dDataIni, "", "", "", "", 0, .F.})
+    aAdd(aParamBox, {2, "Data Final", dDataFim, "", "", "", "", 0, .F.})
+    aAdd(aParamBox, {1, "CNPJ/CPF Inicial", cCgcIni, "", "", "", "", 14, .F.})
+    aAdd(aParamBox, {1, "CNPJ/CPF Final", cCgcFim, "", "", "", "", 14, .F.})
+
+    If ParamBox(aParamBox, "Exportar XMLs Autorizados", @aRet)
+        cSerie   := aRet[1]
+        cDocIni  := aRet[2]
+        cDocFim  := aRet[3]
+        cDirDest := AllTrim(aRet[4])
+        dDataIni := aRet[5]
+        dDataFim := aRet[6]
+        cCgcIni  := aRet[7]
+        cCgcFim  := aRet[8]
+
+        // Garante a barra no final do caminho do diretório
+        If !Right(cDirDest, 1) $ "/\"
+            cDirDest += "\"
+        EndIf
+
+        cAliasTRB := GetNextAlias()
+        
+        // Montagem da query buscando notas autorizadas (que possuem protocolo preenchido)
+        cQuery := " SELECT ZMO.R_E_C_N_O_ AS RECNO_ZMO, ZMO.ZMO_CHAVE, ZMO.ZMO_XML "
+        cQuery += " FROM " + RetSqlName("ZMO") + " ZMO "
+        cQuery += " INNER JOIN " + RetSqlName("SA1") + " SA1 ON SA1.A1_FILIAL = '" + xFilial("SA1") + "' "
+        cQuery += "   AND SA1.A1_COD = ZMO.ZMO_CODCLI "
+        cQuery += "   AND SA1.A1_LOJA = ZMO.ZMO_LOJA "
+        cQuery += "   AND SA1.D_E_L_E_T_ = ' ' "
+        cQuery += " WHERE ZMO.ZMO_FILIAL = '" + xFilial("ZMO") + "' "
+        cQuery += "   AND ZMO.ZMO_SERIE = '" + cSerie + "' "
+        cQuery += "   AND ZMO.ZMO_NOTA >= '" + cDocIni + "' AND ZMO.ZMO_NOTA <= '" + cDocFim + "' "
+        cQuery += "   AND ZMO.ZMO_DTEMI >= '" + DToS(dDataIni) + "' AND ZMO.ZMO_DTEMI <= '" + DToS(dDataFim) + "' "
+        cQuery += "   AND SA1.A1_CGC >= '" + cCgcIni + "' AND SA1.A1_CGC <= '" + cCgcFim + "' "
+        cQuery += "   AND ZMO.ZMO_PROT <> ' ' " 
+        cQuery += "   AND ZMO.D_E_L_E_T_ = ' ' "
+
+        cQuery := ChangeQuery(cQuery)
+        DbUseArea(.T., "TOPCONN", TcGenQry(,,cQuery), cAliasTRB, .T., .T.)
+
+        While !(cAliasTRB)->(Eof())
+            ZMO->(DbGoto((cAliasTRB)->RECNO_ZMO))
+
+            If !Empty(ZMO->ZMO_XML) .And. !Empty(ZMO->ZMO_CHAVE)
+                // Decodificação Base64 conforme especificação técnica da Naturgy
+                cXmlDecod := Decode64(ZMO->ZMO_XML)
+                cPathFile := cDirDest + AllTrim(ZMO->ZMO_CHAVE) + ".xml"
+                
+                // Gravação física do arquivo no File System do Application Server
+                If MemoWrite(cPathFile, cXmlDecod)
+                    nArquivos++
+                EndIf
+            EndIf
+
+            (cAliasTRB)->(DbSkip())
+        EndDo
+
+        (cAliasTRB)->(DbCloseArea())
+
+        MsgInfo("Exportação concluída. Total de arquivos salvos: " + cValToChar(nArquivos), "WFlow - Exportação")
+    EndIf
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Estrutura para Inutilizar NFGás.
+// Jean Michel Kremer Oviedo - 02/06/2026 - Implementação do payload e comunicação REST para a inutilização de NFGás via w/Flow.
+// Jean Michel Kremer Oviedo - 02/06/2026 - Inclusão da gravação de log na tabela ZLO para os eventos de inutilização.
+// Jean Michel Kremer Oviedo - 02/06/2026 - Ajuste na gravação de log para salvar o retorno bruto da API no campo memo ZLO_RETAPI.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+/*/{Protheus.doc} User Function WFInutil
+Inutiliza numeração de NFGás com gravação de log completo em campo Memo.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.2
+@type function
+/*/
+User Function WFInutil()
+    // 1. Variáveis Local
+    Local aParamBox  := {} as Array
+    Local aRet       := {} as Array
+    Local cSerie     := Space(3) as Character
+    Local cDocIni    := Space(9) as Character
+    Local cDocFim    := Space(9) as Character
+    Local cJustif    := Space(40) as Character
+    Local nAmbiente  := GetMV("XM_WFAMB", .F., 2) as Numeric
+    Local cTokenAuth := "" as Character
+    Local cUrlBase   := "" as Character
+    Local cEndpoint  := "/v1/nfgas/eventos" as Character
+    Local aHeader    := {} as Array
+    Local oRest      := Nil as Object
+    Local oJsonEvt   := Nil as Object
+    Local cPayload   := "" as Character
+    Local cResponse  := "" as Character
+    Local oRespJson  := Nil as Object
+    Local cAno       := Right(cValToChar(Year(Date())), 2) as Character
+    Local cCnpjEmit  := StrTran(StrTran(StrTran(SM0->M0_CGC, ".", ""), "/", ""), "-", "") as Character
+    Local cStatLog   := "" as Character
+    Local cMsgLog    := "" as Character
+    Local cRetApi    := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    // Tela de inutilização
+    aAdd(aParamBox, {1, "Série", cSerie, "", "", "", "", 3, .F.})
+    aAdd(aParamBox, {1, "Nota Inicial", cDocIni, "", "", "", "", 9, .F.})
+    aAdd(aParamBox, {1, "Nota Final", cDocFim, "", "", "", "", 9, .F.})
+    aAdd(aParamBox, {1, "Justificativa", cJustif, "", "", "", "", 40, .F.})
+
+    If ParamBox(aParamBox, "Inutilização de Numeração", @aRet)
+        cSerie  := aRet[1]
+        cDocIni := aRet[2]
+        cDocFim := aRet[3]
+        cJustif := aRet[4]
+
+        If Len(AllTrim(cJustif)) < 15
+            MsgStop("A justificativa deve conter no mínimo 15 caracteres.", "Atenção")
+            Return Nil
+        EndIf
+
+        cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+        If Empty(cTokenAuth)
+            MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN.", "Erro de Integração")
+            Return Nil
+        EndIf
+
+        cUrlBase := IIf(nAmbiente == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br")
+
+        oJsonEvt := JsonObject():New()
+        oJsonEvt["tpAmb"]    := nAmbiente
+        oJsonEvt["tpEvento"] := "INUTILIZACAO" 
+        oJsonEvt["CNPJ"]     := cCnpjEmit
+        oJsonEvt["mod"]      := 76
+        oJsonEvt["serie"]    := Val(cSerie)
+        oJsonEvt["nNFIni"]   := Val(cDocIni)
+        oJsonEvt["nNFFin"]   := Val(cDocFim)
+        oJsonEvt["xJust"]    := AllTrim(cJustif)
+        oJsonEvt["ano"]      := Val(cAno)
+        oJsonEvt["cUF"]      := Val(Left(SM0->M0_CODMUN, 2))
+
+        cPayload := oJsonEvt:ToJson()
+
+        aAdd(aHeader, "Content-Type: application/json")
+        aAdd(aHeader, "x-api-key: " + cTokenAuth)
+
+        oRest := FWRest():New(cUrlBase + cEndpoint)
+        oRest:setPath("")
+        oRest:SetPostParams(cPayload)
+
+        If oRest:Post(aHeader)
+            cResponse := oRest:GetResult()
+            cRetApi   := cResponse
+            
+            oRespJson := JsonObject():New()
+            oRespJson:FromJson(cResponse)
+
+            If ValType(oRespJson:GetJsonObject("statusCode")) != "U" .And. (oRespJson:GetJsonObject("statusCode") == 201 .Or. oRespJson:GetJsonObject("statusCode") == 200)
+                cStatLog := "INUTILIZACAO"
+                cMsgLog  := "Sucesso - Lote de inutilizacao enviado ao WFlow."
+                MsgInfo("Pedido de inutilização enviado com sucesso para a fila do WFlow.", "WFlow - Inutilizar")
+            Else
+                cStatLog := "ERRO INUT"
+                cMsgLog  := "Rejeicao: " + cValToChar(oRespJson:GetJsonObject("message"))
+                MsgStop("Falha na API: " + cValToChar(oRespJson:GetJsonObject("message")), "WFlow - Rejeição")
+            EndIf
+            
+            FreeObj(oRespJson)
+        Else
+            cStatLog := "ERRO REST"
+            cRetApi   := oRest:GetLastError()
+            cMsgLog  := "Falha de comunicacao: " + cRetApi
+            MsgStop(cMsgLog, "WFlow - Erro")
+        EndIf
+
+        // Gravação na ZLO incluindo o campo Memo com o retorno integral da API
+        DbSelectArea("ZLO")
+        RecLock("ZLO", .T.)
+            ZLO->ZLO_FILIAL  := xFilial("ZLO")
+            ZLO->ZLO_NOTA    := cDocIni
+            ZLO->ZLO_SERIE   := cSerie
+            ZLO->ZLO_ESPECI  := "NFG"
+            ZLO->ZLO_TPLOG   := cStatLog
+            ZLO->ZLO_ORIGEM  := "WFLOW_INU"
+            ZLO->ZLO_DATA    := Date()
+            ZLO->ZLO_HORA    := Time()
+            ZLO->ZLO_MODELO  := "76"
+            ZLO->ZLO_ERRO    := Left(cMsgLog, 250)
+            ZLO->ZLO_RETAPI  := cRetApi
+            ZLO->ZLO_USER    := RetCodUsr()
+        ZLO->(MsUnlock())
+
+        FreeObj(oJsonEvt)
+        FreeObj(oRest)
+    EndIf
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Aumento das dimensões dos botões e reajuste de espaçamento no Move().
+// Jean Michel Kremer Oviedo - 03/06/2026 - Refatoração completa do Monitorar para carregar dados reais da tabela ZMO e vincular ações dos botões à linha selecionada.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Adaptação do FwBrowse para utilizar SetArray e codeblocks recebendo o objeto como parâmetro (oBrw:At()).
+/*/{Protheus.doc} User Function WFMonitor
+Lista as informações de monitoramento das notas fiscais buscando dados reais da base.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.3
+@type function
+/*/
+User Function WFMonitor()
+    // 1. Variáveis Local
+    Local aParamBox := {} as Array
+    Local aRet      := {} as Array
+    Local cSerie    := Space(3) as Character
+    Local cDocIni   := Space(9) as Character
+    Local cDocFim   := Space(9) as Character
+    Local oDlg      := Nil as Object
+    Local oPnlTop   := Nil as Object
+    Local oPnlBrw   := Nil as Object
+    Local oPnlBtn   := Nil as Object
+    Local oBrowse   := Nil as Object
+    Local oBtnRef   := Nil as Object
+    Local oBtnXml   := Nil as Object
+    Local oBtnMsg   := Nil as Object
+    Local oBtnFec   := Nil as Object
+    Local aDados    := {} as Array
+    Local aAdvSize  := {} as Array
+    Local oFontLbl  := TFont():New("Tahoma", , -20, .T.) as Object
+    Local cQuery    := "" as Character
+    Local cAliasTRB := "" as Character
+    Local bRef      := Nil as Codeblock
+    Local bXml      := Nil as Codeblock
+    Local bMsg      := Nil as Codeblock
+    Local bFec      := Nil as Codeblock
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    aAdd(aParamBox, {1, "Série"       , cSerie  , "", "", "ZMO", "", 3, .F.})
+    aAdd(aParamBox, {1, "Nota Inicial", cDocIni , "", "", "ZMO", "", 9, .F.})
+    aAdd(aParamBox, {1, "Nota Final"  , cDocFim , "", "", "ZMO", "", 9, .F.})
+
+    If ParamBox(aParamBox, "Filtro - Monitorar NFGás", @aRet)
+        cSerie  := PadR(AllTrim(aRet[1]), 3)
+        cDocIni := PadR(AllTrim(aRet[2]), 9)
+        cDocFim := PadR(AllTrim(aRet[3]), 9)
+
+        If Empty(cDocFim)
+            cDocFim := Replicate("Z", 9)
+        EndIf
+
+        cAliasTRB := GetNextAlias()
+        cQuery := " SELECT ZMO_NOTA, ZMO_AMBIEN, ZMO_PROT, ZMO_MSG, ZMO_CHAVE, R_E_C_N_O_ AS REC_ZMO "
+        cQuery += " FROM " + RetSqlName("ZMO") + " "
+        cQuery += " WHERE ZMO_FILIAL = '" + FWxFilial("ZMO") + "' "
+        cQuery += " AND ZMO_SERIE = '" + cSerie + "' "
+        cQuery += " AND ZMO_NOTA >= '" + cDocIni + "' AND ZMO_NOTA <= '" + cDocFim + "' "
+        cQuery += " AND D_E_L_E_T_ = ' ' "
+        cQuery += " ORDER BY ZMO_NOTA "
+        
+        cQuery := ChangeQuery(cQuery)
+
+        DbUseArea(.T., "TOPCONN", TcGenQry(,,cQuery), cAliasTRB, .T., .T.)
+
+        While !(cAliasTRB)->(Eof())
+            aAdd(aDados, {;
+                cValToChar((cAliasTRB)->ZMO_NOTA),;
+                IIf(cValToChar((cAliasTRB)->ZMO_AMBIEN) == "1", "1-Produção", "2-Homologação"),;
+                cValToChar((cAliasTRB)->ZMO_PROT),;
+                cValToChar((cAliasTRB)->ZMO_MSG),;
+                cValToChar((cAliasTRB)->ZMO_CHAVE),;
+                (cAliasTRB)->REC_ZMO;
+            })
+            (cAliasTRB)->(DbSkip())
+        EndDo
+        (cAliasTRB)->(DbCloseArea())
+
+        // Proteção: se não encontrou nada na query, cria uma linha vazia para não quebrar a estrutura do FWBrowse
+        If Len(aDados) == 0
+            aAdd(aDados, {"", "", "", "", "", 0})
+        EndIf
+
+        bRef := {|| custom.faturamento.mvc.monwflow.u_WFMRefresh(oBrowse, @aDados) }
+        bXml := {|| custom.faturamento.mvc.monwflow.u_WFMRecXML(oBrowse, aDados) }
+        bMsg := {|| custom.faturamento.mvc.monwflow.u_WFMMsgLog(oBrowse, aDados, cSerie) }
+        bFec := {|| oDlg:End() }
+
+        aAdvSize  := MsAdvSize(.T., .F.)
+
+        DEFINE MSDIALOG oDlg TITLE "Acompanhamento NFGás - WFlow (SEFAZ)" ;
+            FROM aAdvSize[7], 0 TO aAdvSize[6], aAdvSize[5] PIXEL
+
+        oPnlTop         := TPanel():New(0, 0, "", oDlg)
+        oPnlTop:Align   := CONTROL_ALIGN_TOP
+        oPnlTop:nHeight := 50
+        @ 12, 10 SAY "Monitor WFlow" SIZE 300, 26 OF oPnlTop PIXEL FONT oFontLbl COLORS RGB(0,0,0)
+
+        oPnlBtn         := TPanel():New(0, 0, "", oDlg)
+        oPnlBtn:Align   := CONTROL_ALIGN_BOTTOM
+        oPnlBtn:nHeight := 55
+
+        @ 15, 10 BUTTON oBtnRef PROMPT "Refresh"  SIZE 75, 25 ACTION Eval(bRef) OF oPnlBtn PIXEL
+        @ 15, 10 BUTTON oBtnXml PROMPT "Rec. XML" SIZE 75, 25 ACTION Eval(bXml) OF oPnlBtn PIXEL
+        @ 15, 10 BUTTON oBtnMsg PROMPT "Mensagem" SIZE 75, 25 ACTION Eval(bMsg) OF oPnlBtn PIXEL
+        @ 15, 10 BUTTON oBtnFec PROMPT "Fechar"   SIZE 75, 25 ACTION Eval(bFec) OF oPnlBtn PIXEL
+
+        oPnlBrw       := TPanel():New(0, 0, "", oDlg)
+        oPnlBrw:Align := CONTROL_ALIGN_ALLCLIENT
+
+        oBrowse := FwBrowse():New()
+        oBrowse:SetOwner(oPnlBrw)
+        
+        // Jean Michel Kremer Oviedo - 03/06/2026 - Inclusão do método SetDataArray() obrigatório para informar a classe que a origem é uma matriz.
+        oBrowse:SetDataArray()
+        oBrowse:SetArray(aDados)
+        oBrowse:DisableReport()
+        oBrowse:DisableConfig()
+
+        oBrowse:AddColumn({"Nota Fiscal"  , {|oBrw| aDados[oBrw:At(), 1] }, "C", "@!", 1, 15, 0, .F.})
+        oBrowse:AddColumn({"Ambiente"     , {|oBrw| aDados[oBrw:At(), 2] }, "C", "@!", 1, 15, 0, .F.})
+        oBrowse:AddColumn({"Protocolo"    , {|oBrw| aDados[oBrw:At(), 3] }, "C", "@!", 1, 20, 0, .F.})
+        oBrowse:AddColumn({"Recomendação" , {|oBrw| aDados[oBrw:At(), 4] }, "C", "@!", 1, 50, 0, .F.})
+
+        oDlg:bInit := {|| ;
+            oBrowse:Activate(), ;
+            oBtnRef:Move( 15, oPnlBtn:nWidth - 345, 75, 25 ), ;
+            oBtnXml:Move( 15, oPnlBtn:nWidth - 260, 75, 25 ), ;
+            oBtnMsg:Move( 15, oPnlBtn:nWidth - 175, 75, 25 ), ;
+            oBtnFec:Move( 15, oPnlBtn:nWidth - 90,  75, 25 )  ;
+        }
+        
+        ACTIVATE MSDIALOG oDlg CENTERED
+    EndIf
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Ajuste na rotina WFMRefresh para receber o browse e a matriz por referência, atualizando a linha da grid após a resposta do GET.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Inclusão da gravação de log na tabela ZLO para os eventos de consulta (Refresh).
+/*/{Protheus.doc} User Function WFMRefresh
+Busca as informações (GET) do SEFAZ pelo w/Flow para a linha selecionada no browse.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.3
+@type function
+/*/
+User Function WFMRefresh(oBrowse, aDados)
+    // 1. Variáveis Local
+    Local nAmbiente  := GetMV("XM_WFAMB", .F., 2) as Numeric
+    Local cTokenAuth := "" as Character
+    Local cChave     := "" as Character
+    Local cUrlBase   := IIf(nAmbiente == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br") as Character
+    Local cEndpoint  := "" as Character
+    Local aHeader    := {} as Array
+    Local oRest      := Nil as Object
+    Local cResponse  := "" as Character
+    Local oJsonRet   := Nil as Object
+    Local cCodRet    := "" as Character
+    Local cMotivo    := "" as Character
+    Local nRecZMO    := 0 as Numeric
+    Local cStatLog   := "" as Character
+    Local cMsgLog    := "" as Character
+    Local cRetApi    := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    If oBrowse == Nil .Or. Len(aDados) == 0
+        Return Nil
+    EndIf
+
+    nRecZMO := aDados[oBrowse:At(), 6]
+    cChave  := aDados[oBrowse:At(), 5]
+
+    If Empty(cChave)
+        MsgStop("O registro selecionado não possui chave de acesso gerada.", "Atenção")
+        Return Nil
+    EndIf
+
+    cEndpoint := "/v1/nfgas/consulta-situacao?tpAmb=" + cValToChar(nAmbiente) + "&chNFGas=" + cChave
+    cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+    If Empty(cTokenAuth)
+        MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN.", "Erro")
+        Return Nil
+    EndIf
+
+    aAdd(aHeader, "x-api-key: " + cTokenAuth)
+    
+    oRest := FWRest():New(cUrlBase + cEndpoint)
+    oRest:setPath("") 
+
+    If oRest:Get(aHeader)
+        cResponse := oRest:GetResult()
+        cRetApi   := cResponse
+        
+        oJsonRet := JsonObject():New()
+        oJsonRet:FromJson(cResponse)
+
+        If ValType(oJsonRet:GetJsonObject("data")) != "U"
+            cCodRet := cValToChar(oJsonRet:GetJsonObject("data")["cStat"])
+            cMotivo := oJsonRet:GetJsonObject("data")["xMotivo"]
+            cStatLog := "CONSULTA"
+            cMsgLog  := cCodRet + " - " + cMotivo
+            
+            DbSelectArea("ZMO")
+            ZMO->(DbGoto(nRecZMO))
+            
+            RecLock("ZMO", .F.)
+                ZMO->ZMO_MSG := cCodRet + " - " + cMotivo
+                ZMO->ZMO_DTRET := Date()
+                ZMO->ZMO_HRRET := Time()
+            ZMO->(MsUnlock())
+            
+            aDados[oBrowse:At(), 4] := cCodRet + " - " + cMotivo
+            oBrowse:Refresh(.F.)
+            
+            MsgInfo("Consulta atualizada com sucesso! Retorno: " + cMotivo, "WFlow - Refresh")
+        Else
+            cStatLog := "ERRO JSON"
+            cMsgLog  := "Falha ao interpretar o retorno da consulta."
+            MsgStop(cMsgLog, "WFlow - Erro")
+        EndIf
+        
+        FreeObj(oJsonRet)
+    Else
+        cResponse := oRest:GetResult()
+        cRetApi   := cResponse
+        If Empty(cRetApi)
+            cRetApi := oRest:GetLastError()
+        EndIf
+        cStatLog := "ERRO REST"
+        cMsgLog  := "Falha de comunicacao REST: " + oRest:GetLastError()
+        MsgStop(cMsgLog, "WFlow - Erro")
+    EndIf
+
+    // Gravação na ZLO
+    DbSelectArea("ZMO")
+    ZMO->(DbGoto(nRecZMO))
+
+    DbSelectArea("ZLO")
+    RecLock("ZLO", .T.)
+        ZLO->ZLO_FILIAL  := ZMO->ZMO_FILIAL
+        ZLO->ZLO_NOTA    := ZMO->ZMO_NOTA
+        ZLO->ZLO_SERIE   := ZMO->ZMO_SERIE
+        ZLO->ZLO_ESPECI  := ZMO->ZMO_ESPECI
+        ZLO->ZLO_TPLOG   := cStatLog
+        ZLO->ZLO_ORIGEM  := "WFLOW_REF"
+        ZLO->ZLO_CHAVE   := cChave
+        ZLO->ZLO_DATA    := Date()
+        ZLO->ZLO_HORA    := Time()
+        ZLO->ZLO_MODELO  := "76"
+        ZLO->ZLO_ERRO    := Left(cMsgLog, 250)
+        ZLO->ZLO_RETAPI  := cRetApi
+        ZLO->ZLO_USER    := RetCodUsr()
+        ZLO->ZLO_CODFOR  := ZMO->ZMO_CODCLI
+        ZLO->ZLO_LOJFOR  := ZMO->ZMO_LOJA
+    ZLO->(MsUnlock())
+
+    FreeObj(oRest)
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Estrutura da ação Receber XML.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Implementação da ação Rec. XML carregando o conteúdo Base64 decodificado da ZMO e salvando em arquivo temporário para visualização local.
+/*/{Protheus.doc} User Function WFMRecXML
+Retorna o XML enviado pelo SEFAZ decodificado do campo ZMO_XML.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.0
+@type function
+/*/
+User Function WFMRecXML(oBrowse, aDados)
+    // 1. Variáveis Local
+    Local nRecZMO    := 0 as Numeric
+    Local cXmlBase64 := "" as Character
+    Local cXmlDecod  := "" as Character
+    Local cArquivo   := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    If oBrowse == Nil .Or. Len(aDados) == 0
+        Return Nil
+    EndIf
+
+    nRecZMO := aDados[oBrowse:At(), 6]
+    
+    DbSelectArea("ZMO")
+    ZMO->(DbGoto(nRecZMO))
+
+    cXmlBase64 := ZMO->ZMO_XML
+
+    If Empty(cXmlBase64)
+        MsgStop("Nenhum XML associado a esta nota fiscal no monitor.", "Atenção")
+        Return Nil
+    EndIf
+
+    If "<" $ Left(AllTrim(cXmlBase64), 5)
+        cXmlDecod := cXmlBase64
+    Else
+        cXmlDecod := Decode64(cXmlBase64)
+    EndIf
+
+    cArquivo := GetTempPath() + "nfgas_" + AllTrim(ZMO->ZMO_NOTA) + ".xml"
+    
+    If MemoWrite(cArquivo, cXmlDecod)
+        ShellExecute("open", cArquivo, "", "", 1)
+    Else
+        MsgStop("Erro ao gerar o arquivo temporário do XML no disco local.", "Erro")
+    EndIf
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 05/05/2026 - Estrutura da ação Mensagem (Log).
+// Jean Michel Kremer Oviedo - 03/06/2026 - Implementação completa da exibição de logs históricos detalhados da tabela ZLO vinculados à nota selecionada.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Correção da conversão de data (SToD) na query da tabela ZLO.
+/*/{Protheus.doc} User Function WFMMsgLog
+Lista detalhadamente as respostas e o histórico de processamento do SEFAZ salvas na tabela ZLO.
+@author Jean Michel Kremer Oviedo
+@since 05/05/2026
+@version 2.2
+@type function
+/*/
+User Function WFMMsgLog(oBrowse, aDados, cSerie)
+    // 1. Variáveis Local
+    Local cNota      := "" as Character
+    Local cQuery     := "" as Character
+    Local cAliasTRB  := "" as Character
+    Local cLogTxt    := "" as Character
+    Local nCont      := 1  as Numeric
+    Local oDlgLog    := Nil as Object
+    Local oGetLog    := Nil as Object
+    Local oBtnOk     := Nil as Object
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    If oBrowse == Nil .Or. Len(aDados) == 0
+        Return Nil
+    EndIf
+
+    cNota := aDados[oBrowse:At(), 1]
+
+    cAliasTRB := GetNextAlias()
+    cQuery := " SELECT ZLO_TPLOG, ZLO_DATA, ZLO_HORA, ZLO_ERRO, ZLO_RETAPI "
+    cQuery += " FROM " + RetSqlName("ZLO") + " "
+    cQuery += " WHERE ZLO_FILIAL = '" + xFilial("ZLO") + "' "
+    cQuery += " AND ZLO_NOTA = '" + cNota + "' "
+    cQuery += " AND ZLO_SERIE = '" + cSerie + "' "
+    cQuery += " AND D_E_L_E_T_ = ' ' "
+    cQuery += " ORDER BY ZLO_DATA DESC, ZLO_HORA DESC "
+
+    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasTRB, .T., .T.)
+
+    If (cAliasTRB)->(Eof())
+        MsgInfo("Nenhum histórico de log localizado na tabela ZLO para a Nota " + cNota, "Histórico Vazio")
+        (cAliasTRB)->(DbCloseArea())
+        Return Nil
+    EndIf
+
+    cLogTxt := "Histórico de Logs - Nota Fiscal: " + cNota + " / Série: " + cSerie + CRLF
+    cLogTxt += Repl("-", 60) + CRLF + CRLF
+
+    While !(cAliasTRB)->(Eof())
+        cLogTxt += "Ocorrência #" + cValToChar(nCont) + " - Tipo: " + AllTrim((cAliasTRB)->ZLO_TPLOG) + CRLF
+        cLogTxt += "Data/Hora: " + DToC(SToD((cAliasTRB)->ZLO_DATA)) + " às " + (cAliasTRB)->ZLO_HORA + CRLF
+        cLogTxt += "Mensagem: " + AllTrim((cAliasTRB)->ZLO_ERRO) + CRLF
+        If !Empty((cAliasTRB)->ZLO_RETAPI)
+            cLogTxt += "Retorno Bruto API: " + Left(AllTrim((cAliasTRB)->ZLO_RETAPI), 200) + "..." + CRLF
+        EndIf
+        cLogTxt += Repl("-", 40) + CRLF
+        
+        nCont++
+        (cAliasTRB)->(DbSkip())
+    EndDo
+    (cAliasTRB)->(DbCloseArea())
+
+    // Desenha a tela nativa para exibir o log detalhado
+    DEFINE MSDIALOG oDlgLog TITLE "Mensagens do Histórico SEFAZ (ZLO)" FROM 0, 0 TO 300, 450 PIXEL
+    
+    @ 10, 10 GET oGetLog VAR cLogTxt MEMO SIZE 205, 115 OF oDlgLog PIXEL HSCROLL NO BORDER READONLY
+    @ 130, 85 BUTTON oBtnOk PROMPT "Fechar" SIZE 50, 15 OF oDlgLog PIXEL ACTION oDlgLog:End()
+    
+    ACTIVATE MSDIALOG oDlgLog CENTERED
+
+Return Nil
+
+
+// Jean Michel Kremer Oviedo - 06/05/2026 - Criação da função para visualização da nota fiscal de saída utilizando a rotina MATC090.
+/*/{Protheus.doc} User Function WFVisual
+Visualiza a nota fiscal posicionada no browse via MATC090.
+@author Jean Michel Kremer Oviedo
+@since 06/05/2026
+@version 1.0
+@type function
+/*/
+User Function WFVisual()
+    Local nRecSF2   := 0  as Numeric
+    Local cChvBusca := "" as Character
+
+    // Valida se existe um registro posicionado na tabela ZMO antes de chamar a rotina
+    If ZMO->(!Eof())
+        
+        // Jean Michel Kremer Oviedo - 12/05/2026 - Posicionamento na SF2 utilizando as chaves da ZMO para chamar o MATC090.
+        DbSelectArea("SF2")
+        SF2->(DbSetOrder(1)) // F2_FILIAL + F2_DOC + F2_SERIE + F2_CLIENTE + F2_LOJA
+        cChvBusca := xFilial("SF2") + ZMO->ZMO_NOTA + ZMO->ZMO_SERIE + ZMO->ZMO_CODCLI + ZMO->ZMO_LOJA
+        
+        If SF2->(DbSeek(cChvBusca))
+            nRecSF2 := SF2->(RecNo())
+            Mc090Visual("SF2", nRecSF2, 1)
+        Else
+            MsgStop("A nota fiscal correspondente a este monitor não foi localizada na SF2.", "Atenção")
+        EndIf
+    Else
+        MsgStop("Nenhum registro selecionado no monitor WFlow.", "Atenção")
+    EndIf
+    
+Return Nil
+
+
+// Jean Michel Kremer Oviedo - 26/05/2026 - Correção de erro de concorrência (lock required) 
+// removendo a gravação na SF2 de dentro da rotina de comunicação REST. A responsabilidade de gravação fica na rotina chamadora (WFTransm).
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+/*/{Protheus.doc} User Function WFSendApi
+Dispara o POST para o Endpoint de Transmissão da NFGás no WFlow
+@author Jean Michel Kremer Oviedo
+@since 06/05/2026
+@version 1.3
+@type function
+/*/
+User Function WFSendApi(cBodyJson, cErrorMsg, cRawResponse)
+    // 1. Variáveis Local
+    Local aHeader    := {} as Array
+    Local cTokenAuth := "" as Character
+    Local cUrlBase   := "" as Character
+    Local cEndpoint  := "" as Character
+    Local cResponse  := "" as Character
+    Local oRest      := Nil as Object
+    Local oJsonRet   := Nil as Object
+    Local lRet       := .F. as Logical
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    cErrorMsg := ""
+
+    cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+    If Empty(cTokenAuth)
+        cErrorMsg := "WFlow - Erro: Token de autenticacao nao configurado no parametro XM_CLTOKEN para esta filial."
+        ConOut(cErrorMsg)
+        Return .F.
+    EndIf
+
+    cUrlBase  := IIf(GetMV("XM_WFAMB", .F., 2) == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br")
+    cEndpoint := GetMV("XM_WFEPTR", .F., "/api/v1/nfgas/")
+
+    aAdd(aHeader, "Content-Type: application/json")
+    aAdd(aHeader, "x-api-key: " + cTokenAuth)
+
+    oRest := FWRest():New(cUrlBase + cEndpoint)
+    oRest:setPath("") 
+    oRest:SetPostParams(cBodyJson)
+
+    If oRest:Post(aHeader)
+        cResponse := oRest:GetResult()
+        
+        // Jean Michel Kremer Oviedo - 27/05/2026 - Retorno do response original via parametro por referencia
+        If PCount() >= 3
+            cRawResponse := cResponse
+        EndIf
+        
+        oJsonRet := JsonObject():New()
+        oJsonRet:FromJson(cResponse)
+
+        If ValType(oJsonRet:GetJsonObject("statusCode")) != "U"
+            If oJsonRet:GetJsonObject("statusCode") == 201 .And. oJsonRet:GetJsonObject("status") == .T.
+                // A gravação direta na SF2 foi removida para evitar falha de lock required. Apenas retorna .T.
+                lRet := .T.
+            Else
+                cErrorMsg := oJsonRet:GetJsonObject("message")
+                ConOut("WFlow - Rejeicao da API: " + cErrorMsg)
+                lRet := .F.
+            EndIf
+        EndIf
+        
+        FreeObj(oJsonRet)
+    Else
+        cErrorMsg := oRest:GetLastError()
+        ConOut("WFlow - Falha de comunicacao REST: " + cErrorMsg)
+        // Jean Michel Kremer Oviedo - 27/05/2026 - Grava a falha tecnica no RawResponse caso nao consiga bater no WFlow
+        If PCount() >= 3
+            cRawResponse := '{"error": "' + cErrorMsg + '"}'
+        EndIf
+        lRet := .F.
+    EndIf
+
+    FreeObj(oRest)
+Return lRet
+
+
+
+// Jean Michel Kremer Oviedo - 19/05/2026 - Adequação do payload JSON para o padrão esperado no cURL (tags @nItem, cDV, verProc e totais IBS/CBS).
+/*/{Protheus.doc} User Function WFMntPay
+Monta o payload JSON da NFGás baseado na nota fiscal posicionada na SF2.
+@author Jean Michel Kremer Oviedo
+@since 06/05/2026
+@version 2.1
+@type function
+@param nAmbiente, Numeric, Ambiente do SEFAZ (1=Produção, 2=Homologação)
+/*/
+User Function WFMntPay(nAmbiente)
+    Local oJson          := Nil as Object
+    Local oNFGas         := Nil as Object
+    Local oInfNFGas      := Nil as Object
+    Local oIde           := Nil as Object
+    Local oEmit          := Nil as Object
+    Local oEnderEmit     := Nil as Object
+    Local oDest          := Nil as Object
+    Local oEnderDest     := Nil as Object
+    Local aDet           := {}  as Array
+    Local oItem          := Nil as Object
+    Local oNormal        := Nil as Object
+    Local oProd          := Nil as Object
+    Local oImposto       := Nil as Object
+    Local oIcms00        := Nil as Object
+    Local oIbsCbs        := Nil as Object
+    Local ogIBSCBS       := Nil as Object
+    Local ogIBSUF        := Nil as Object
+    Local ogIBSMun       := Nil as Object
+    Local ogCBS          := Nil as Object
+    Local oTotal         := Nil as Object
+    Local oTotICMS       := Nil as Object
+    Local oTotRetTrib    := Nil as Object
+    Local oTotIBSCBS     := Nil as Object
+    Local ogIBSCBSTotIBS := Nil as Object
+    Local ogIBSUFTot     := Nil as Object
+    Local ogIBSMunTot    := Nil as Object
+    Local ogFat          := Nil as Object
+    Local ogCons         := Nil as Object
+    Local ogHistCons     := Nil as Object
+    Local oEnderCorresp  := Nil as Object
+    Local ogAgencia      := Nil as Object
+    Local cRetJson       := ""  as Character
+    Local cQuerySD2      := ""  as Character
+    Local cAliasSD2      := ""  as Character
+    Local cDataEmi       := ""  as Character
+    Local cCnpjCpfDest   := ""  as Character
+    Local nItem          := 0   as Numeric
+
+    oJson          := JsonObject():New()
+    oNFGas         := JsonObject():New()
+    oInfNFGas      := JsonObject():New()
+    oIde           := JsonObject():New()
+    oEmit          := JsonObject():New()
+    oEnderEmit     := JsonObject():New()
+    oDest          := JsonObject():New()
+    oEnderDest     := JsonObject():New()
+    oTotal         := JsonObject():New()
+    oTotICMS       := JsonObject():New()
+    oTotRetTrib    := JsonObject():New()
+    oTotIBSCBS     := JsonObject():New()
+    ogIBSCBSTotIBS := JsonObject():New()
+    ogFat          := JsonObject():New()
+    oEnderCorresp  := JsonObject():New()
+    ogAgencia      := JsonObject():New()
+
+    cDataEmi := StrTran(DToC(SF2->F2_EMISSAO), "/", "-") 
+    cDataEmi := SubStr(cDataEmi, 7, 4) + "-" + SubStr(cDataEmi, 4, 2) + "-" + SubStr(cDataEmi, 1, 2) + "T00:00:00-03:00"
+
+    oIde["cUF"]          := Val(Left(SM0->M0_CODMUN, 2))
+    oIde["tpAmb"]        := nAmbiente
+    oIde["mod"]          := 76
+    oIde["serie"]        := Val(SF2->F2_SERIE)
+    oIde["nNF"]          := Val(SF2->F2_DOC)
+    oIde["cNF"]          := Val(PadL(cValToChar(Val(SF2->F2_DOC)), 7, "1"))
+    oIde["cDV"]          := 0
+    oIde["dhEmi"]        := cDataEmi
+    oIde["tpEmis"]       := 1
+    oIde["nSiteAutoriz"] := 0
+    oIde["cMunFG"]       := Val(custom.faturamento.mvc.monwflow.u_GetIbgeMun(SM0->M0_ESTENT, SM0->M0_CODMUN))
+    oIde["finNFGas"]     := 0
+    oIde["tpFat"]        := 2 
+    oIde["verProc"]      := "1.1"
+    oInfNFGas["ide"]     := oIde
+
+    oEnderEmit["xLgr"]    := AllTrim(SM0->M0_ENDENT)
+    oEnderEmit["nro"]     := "100" 
+    oEnderEmit["xBairro"] := AllTrim(SM0->M0_BAIRENT)
+    oEnderEmit["cMun"]    := Val(custom.faturamento.mvc.monwflow.u_GetIbgeMun(SM0->M0_ESTENT, SM0->M0_CODMUN))
+    oEnderEmit["xMun"]    := AllTrim(SM0->M0_CIDENT)
+    oEnderEmit["CEP"]     := StrTran(SM0->M0_CEPENT, "-", "")
+    oEnderEmit["UF"]      := AllTrim(SM0->M0_ESTENT)
+    oEmit["CNPJ"]         := StrTran(StrTran(StrTran(SM0->M0_CGC, ".", ""), "/", ""), "-", "")
+    oEmit["IE"]           := AllTrim(SM0->M0_INSC)
+    oEmit["xNome"]        := AllTrim(SM0->M0_NOMECOM)
+    oEmit["xFant"]        := AllTrim(SM0->M0_NOME)
+    oEmit["enderEmit"]    := oEnderEmit
+    oInfNFGas["emit"]     := oEmit
+
+    SA1->(DbSetOrder(1)) 
+    SA1->(DbSeek(xFilial("SA1") + SF2->F2_CLIENTE + SF2->F2_LOJA))
+
+    oEnderDest["xLgr"]    := AllTrim(SA1->A1_END)
+    oEnderDest["nro"]     := "200" 
+    oEnderDest["xBairro"] := AllTrim(SA1->A1_BAIRRO)
+    oEnderDest["cMun"]    := Val(custom.faturamento.mvc.monwflow.u_GetIbgeMun(SA1->A1_EST, SA1->A1_COD_MUN))
+    oEnderDest["xMun"]    := AllTrim(SA1->A1_MUN)
+    oEnderDest["CEP"]     := StrTran(SA1->A1_CEP, "-", "")
+    oEnderDest["UF"]      := AllTrim(SA1->A1_EST)
+    oDest["xNome"]        := AllTrim(SA1->A1_NOME)
+    
+    cCnpjCpfDest := StrTran(StrTran(StrTran(SA1->A1_CGC, ".", ""), "/", ""), "-", "")
+    If SA1->A1_PESSOA == "F"
+        oDest["CPF"]  := cCnpjCpfDest
+    Else
+        oDest["CNPJ"] := cCnpjCpfDest
+        oDest["IE"]   := AllTrim(SA1->A1_INSCR)
+    EndIf
+    oDest["enderDest"] := oEnderDest
+    oInfNFGas["dest"]  := oDest
+
+    cAliasSD2 := GetNextAlias()
+    cQuerySD2 := " SELECT R_E_C_N_O_ AS RECNO_SD2 FROM " + RetSqlName("SD2") + " SD2010 "
+    cQuerySD2 += " WHERE D2_FILIAL = '" + xFilial("SD2") + "' "
+    cQuerySD2 += " AND D2_DOC = '" + SF2->F2_DOC + "' AND D2_SERIE = '" + SF2->F2_SERIE + "' "
+    cQuerySD2 += " AND D2_CLIENTE = '" + SF2->F2_CLIENTE + "' AND D2_LOJA = '" + SF2->F2_LOJA + "' "
+    cQuerySD2 += " AND D_E_L_E_T_ = ' ' ORDER BY D2_ITEM "
+    
+    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuerySD2)), cAliasSD2, .T., .T.)
+
+    While !(cAliasSD2)->(Eof())
+        SD2->(DbGoto((cAliasSD2)->RECNO_SD2))
+        nItem++
+        
+        oItem    := JsonObject():New()
+        oNormal  := JsonObject():New()
+        oProd    := JsonObject():New()
+        oImposto := JsonObject():New()
+        oIcms00  := JsonObject():New()
+        oIbsCbs  := JsonObject():New()
+        ogIBSCBS := JsonObject():New()
+        ogIBSUF  := JsonObject():New()
+        ogIBSMun := JsonObject():New()
+        ogCBS    := JsonObject():New()
+
+        oItem["@nItem"] := nItem
+
+        oProd["indOrigemQtd"] := 1
+        oProd["cProd"]        := AllTrim(SD2->D2_COD)
+        oProd["xProd"]        := IIf(Empty(SD2->D2_DESC), "SERVICO/PRODUTO", AllTrim(SD2->D2_DESC))
+        oProd["cClass"]       := "0100101" 
+        oProd["CFOP"]         := Val(SD2->D2_CF)
+        oProd["uMed"]         := AllTrim(SD2->D2_UM) 
+        oProd["qFaturada"]    := SD2->D2_QUANT
+        oProd["vItem"]        := SD2->D2_PRCVEN
+        oProd["vProd"]        := SD2->D2_TOTAL
+        oNormal["prod"]       := oProd
+
+        oIcms00["CST"]   := "00"
+        oIcms00["vBC"]   := SD2->D2_BASEICM
+        oIcms00["pICMS"] := SD2->D2_PICM
+        oIcms00["vICMS"] := SD2->D2_VALICM
+        oImposto["orig"] := 0
+        oImposto["ICMS00"] := oIcms00
+
+        ogIBSUF["pIBSUF"]  := 0.1 
+        ogIBSUF["vIBSUF"]  := 0.25
+        ogIBSMun["pIBSMun"]:= 0.0
+        ogIBSMun["vIBSMun"]:= 0.0
+        ogCBS["pCBS"]      := 0.9
+        ogCBS["vCBS"]      := SD2->D2_VALIMP6
+
+        ogIBSCBS["vBC"]     := SD2->D2_BASIMP6
+        ogIBSCBS["gIBSUF"]  := ogIBSUF
+        ogIBSCBS["gIBSMun"] := ogIBSMun
+        ogIBSCBS["vIBS"]    := 0.25
+        ogIBSCBS["gCBS"]    := ogCBS
+
+        oIbsCbs["CST"]        := "000"
+        oIbsCbs["cClassTrib"] := "000001"
+        oIbsCbs["gIBSCBS"]    := ogIBSCBS
+        oImposto["IBSCBS"]    := oIbsCbs
+
+        oNormal["imposto"] := oImposto
+        oItem["gNormal"]   := oNormal
+
+        aAdd(aDet, oItem)
+
+        (cAliasSD2)->(DbSkip())
+    EndDo
+    (cAliasSD2)->(DbCloseArea())
+
+    oInfNFGas["det"] := aDet
+
+    oTotICMS["vBC"]        := SF2->F2_BASEICM
+    oTotICMS["vICMS"]      := SF2->F2_VALICM
+    oTotICMS["vICMSDeson"] := 0.00
+    oTotICMS["vFCP"]       := 0.00
+    oTotICMS["vBCST"]      := 0.00
+    oTotICMS["vST"]        := 0.00
+    oTotICMS["vFCPST"]     := 0.00
+    
+    oTotRetTrib["vRetPIS"]    := 0.00
+    oTotRetTrib["vRetCofins"] := 0.00
+    oTotRetTrib["vRetCSLL"]   := 0.00
+    oTotRetTrib["vIRRF"]      := 0.00
+
+    ogIBSUFTot := JsonObject():New()
+    ogIBSUFTot["vDif"]     := 0.00
+    ogIBSUFTot["vDevTrib"] := 0.00
+    ogIBSUFTot["vIBSUF"]   := 0.25 
+
+    ogIBSMunTot := JsonObject():New()
+    ogIBSMunTot["vDif"]     := 0.00
+    ogIBSMunTot["vDevTrib"] := 0.00
+    ogIBSMunTot["vIBSMun"]  := 0.00 
+
+    ogIBSCBSTotIBS["gIBSUF"]  := ogIBSUFTot
+    ogIBSCBSTotIBS["gIBSMun"] := ogIBSMunTot
+    ogIBSCBSTotIBS["vIBS"]    := 0.25 
+    
+    oTotIBSCBS["vBCIBSCBS"] := SF2->F2_BASIMP6
+    oTotIBSCBS["gIBS"]      := ogIBSCBSTotIBS
+    oTotIBSCBS["gCBS"]      := JsonObject():New()
+    oTotIBSCBS["gCBS"]["vDif"]     := 0.00
+    oTotIBSCBS["gCBS"]["vDevTrib"] := 0.00
+    oTotIBSCBS["gCBS"]["vCBS"]     := SF2->F2_VALIMP6
+    
+    oTotal["vProd"]       := SF2->F2_VALMERC
+    oTotal["ICMSTot"]     := oTotICMS
+    oTotal["vRetTribTot"] := oTotRetTrib
+    oTotal["vCOFINS"]     := 0.00
+    oTotal["vPIS"]        := 0.00
+    oTotal["vTxReg"]      := 0.00
+    oTotal["vNF"]         := SF2->F2_VALBRUT
+    oTotal["IBSCBSTot"]   := oTotIBSCBS
+    oTotal["vTotDFe"]     := SF2->F2_VALBRUT
+    oInfNFGas["total"]    := oTotal
+
+    ogCons := JsonObject():New()
+    ogCons["CompetFat"] := "202604"
+    ogCons["uMed"]      := 1
+    ogCons["qtdDias"]   := 30
+    ogCons["medDiaria"] := 3.33
+    ogCons["consumo"]   := 100.00
+    ogCons["vFat"]      := 250.00
+
+    ogHistCons := JsonObject():New()
+    ogHistCons["xHistorico"] := "Consumo Meses Anteriores"
+    ogHistCons["gCons"]      := ogCons
+    ogHistCons["medMensal"]  := 100.00
+
+    ogAgencia["nomeAgenciaAtend"]  := "Agencia Reguladora"
+    ogAgencia["enderAgenciaAtend"] := "Av Exemplo 1000, Centro, Rio de Janeiro - RJ"
+    ogAgencia["sitioAgenciaAtend"] := "https://agencia.exemplo.gov.br"
+    ogAgencia["gHistCons"]         := ogHistCons
+    oInfNFGas["gAgencia"]          := ogAgencia
+
+    oNFGas["infNFGas"] := oInfNFGas
+    oJson["NFGas"]     := oNFGas
+
+    cRetJson := oJson:ToJson()
+
+    FreeObj(oJson)
+    FreeObj(oNFGas)
+    FreeObj(oInfNFGas)
+
+Return cRetJson
+
+
+
+// Jean Michel Kremer Oviedo - 06/05/2026 - Criação de rotina de teste para validar a montagem visual do JSON da NFGás.
+/*/{Protheus.doc} User Function WFTestPay
+Funcao de teste para visualizar o Payload gerado pela WFMntPay.
+@author Jean Michel Kremer Oviedo
+@since 06/05/2026
+@version 1.0
+@type function
+/*/
+// Jean Michel Kremer Oviedo - 13/05/2026 - Ajuste das chaves para simulação do JSON NFGás.
+User Function WFTestPay()
+    Local cFil     := "01"        // Informe sua filial de teste
+    Local cDoc     := "273082155" // Informe uma nota existente na SF2
+    Local cSerie   := "1  "       // Informe a série correspondente
+    Local cJson    := "" as Character
+    Local cArquivo := GetTempPath() + "payload_nfgas.json" as Character
+
+    DbSelectArea("SF2")
+    SF2->(DbSetOrder(1)) 
+    
+    If SF2->(DbSeek(cFil + cDoc + cSerie))
+        cJson := custom.faturamento.mvc.monwflow.u_WFMntPay(2)
+        MemoWrite(cArquivo, cJson)
+        ShellExecute("open", cArquivo, "", "", 1)
+    Else
+        MsgStop("Nota fiscal não encontrada para realizar o teste!", "Teste Payload WFlow")
+    EndIf
+Return Nil
+
+
+
+// Jean Michel Kremer Oviedo - 12/05/2026 - Correção da tipagem do campo ZMO_NOTA para Character na carga de dados fictícios.
+/*/{Protheus.doc} User Function ZMOMock
+Carga de dados fictícios na ZMO contemplando os 4 status das legendas.
+@author Jean Michel Kremer Oviedo
+@since 12/05/2026
+@version 1.1
+@type function
+/*/
+User Function ZMOMock()
+    Local aCarga := {} as Array
+    Local nI     := 0  as Numeric
+    Local cXml   := "" as Character
+
+    // 1. Não transmitida (Sem Protocolo e Sem Mensagem)
+    aAdd(aCarga, {xFilial("ZMO"), "000000001", "1  ", dDataBase, "NFGAS", "2", "000001", "01", "2", "", "", "", "1.00"})
+    
+    // 2. Transmitida (Pendente: Tem Chave, mas não tem Protocolo/Mensagem)
+    aAdd(aCarga, {xFilial("ZMO"), "000000002", "1  ", dDataBase, "NFGAS", "2", "000002", "01", "2", "41260533938119000240550010000000021000000025", "", "", "1.00"})
+    
+    // 3. Autorizada (Tem Protocolo)
+    aAdd(aCarga, {xFilial("ZMO"), "000000003", "1  ", dDataBase, "NFGAS", "2", "000003", "01", "2", "41260533938119000240550010000000031000000036", "135260000000001", "Autorizado o uso da NFGas", "1.00"})
+    
+    // 4. Rejeitada / Erro (Tem Mensagem, não tem Protocolo)
+    aAdd(aCarga, {xFilial("ZMO"), "000000004", "1  ", dDataBase, "NFGAS", "2", "000004", "01", "2", "41260533938119000240550010000000041000000047", "", "Rejeicao: Falha no Schema XML", "1.00"})
+
+    // XML Fictício padrão para todas
+    cXml := "<xml><nfgas><status>Teste MVC</status></nfgas></xml>"
+
+    // Gravação na tabela
+    For nI := 1 To Len(aCarga)
+        RecLock("ZMO", .T.)
+        ZMO->ZMO_FILIAL := aCarga[nI][1]
+        ZMO->ZMO_NOTA   := aCarga[nI][2] // Alterado para Character
+        ZMO->ZMO_SERIE  := aCarga[nI][3]
+        ZMO->ZMO_DTEMI  := aCarga[nI][4]
+        ZMO->ZMO_ESPECI := aCarga[nI][5]
+        ZMO->ZMO_ORIGEM := aCarga[nI][6]
+        ZMO->ZMO_CODCLI := aCarga[nI][7]
+        ZMO->ZMO_LOJA   := aCarga[nI][8]
+        ZMO->ZMO_AMBIEN := aCarga[nI][9]
+        ZMO->ZMO_CHAVE  := aCarga[nI][10]
+        ZMO->ZMO_PROT   := aCarga[nI][11]
+        ZMO->ZMO_MSG    := aCarga[nI][12]
+        ZMO->ZMO_XML    := cXml
+        ZMO->ZMO_VERSAO := aCarga[nI][13]
+        
+        // Dados de tempo (Simulando envio recente)
+        ZMO->ZMO_DTENV  := dDataBase
+        ZMO->ZMO_HRENV  := Left(Time(), 5)
+        
+        If !Empty(aCarga[nI][11]) .Or. !Empty(aCarga[nI][12])
+            ZMO->ZMO_DTRET  := dDataBase
+            ZMO->ZMO_HRRET  := Time()
+        EndIf
+        
+        ZMO->(MsUnlock())
+    Next nI
+
+    MsgInfo("Carga de testes concluída na tabela ZMO!", "Mock WFlow")
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 13/05/2026 - Criação de rotina de teste direto para simulação de envio da API NFGás.
+/*/{Protheus.doc} User Function WFTestSend
+Função de teste para disparar o Payload gerado diretamente para o Endpoint configurado.
+/*/
+User Function WFTestSend()
+    Local cFil   := "01"        // Ajuste para a sua filial de teste
+    Local cDoc   := "000199545" // Ajuste para o numero da nota existente
+    Local cSerie := "1  "       // Ajuste para a serie da nota existente
+    Local cJson  := "" as Character
+    Local cErr   := "" as Character
+    Local cRaw   := "" as Character
+    Local lRet   := .F. as Logical
+
+    DbSelectArea("SF2")
+    SF2->(DbSetOrder(1)) 
+    
+    If SF2->(DbSeek(cFil + cDoc + cSerie))
+        
+        // 1. Gera o Payload para Homologação (2)
+        cJson := custom.faturamento.mvc.monwflow.u_WFMntPay(2)
+        
+        // 2. Dispara a API REST com interface de aguarde
+        // Jean Michel Kremer Oviedo - 27/05/2026 - Passagem de parâmetros corrigida para atender ao novo formato com RawResponse
+        MsgRun("Enviando requisição POST para o Endpoint configurado...", "Simulação WFlow", {|| lRet := custom.faturamento.mvc.monwflow.u_WFSendApi(cJson, @cErr, @cRaw) })
+        
+        // 3. Avalia o retorno lógico
+        If lRet
+            MsgInfo("Envio simulado com SUCESSO! O Endpoint respondeu positivamente. Verifique o console (ConOut) para mais detalhes.", "Teste de Envio")
+        Else
+            MsgStop("FALHA na comunicação ou rejeição da API. Verifique o console do AppServer (ConOut) para ler a mensagem de erro (cErrorMsg).", "Teste de Envio")
+        EndIf
+        
+    Else
+        MsgStop("Nota fiscal " + cDoc + " não encontrada na SF2 para realizar o teste!", "Erro")
+    EndIf
+
+Return Nil
+
+
+// Jean Michel Kremer Oviedo - 26/05/2026 - Adequacao do Codigo IBGE
+/*/{Protheus.doc} User Function GetIbgeMun
+Retorna o código IBGE completo (7 posições) garantindo a correspondência com a UF.
+/*/
+User Function GetIbgeMun(cUF, cCodMun)
+    Local cCodUF := ""
+    
+    Do Case
+        Case cUF == "RO"; cCodUF := "11"
+        Case cUF == "AC"; cCodUF := "12"
+        Case cUF == "AM"; cCodUF := "13"
+        Case cUF == "RR"; cCodUF := "14"
+        Case cUF == "PA"; cCodUF := "15"
+        Case cUF == "AP"; cCodUF := "16"
+        Case cUF == "TO"; cCodUF := "17"
+        Case cUF == "MA"; cCodUF := "21"
+        Case cUF == "PI"; cCodUF := "22"
+        Case cUF == "CE"; cCodUF := "23"
+        Case cUF == "RN"; cCodUF := "24"
+        Case cUF == "PB"; cCodUF := "25"
+        Case cUF == "PE"; cCodUF := "26"
+        Case cUF == "AL"; cCodUF := "27"
+        Case cUF == "SE"; cCodUF := "28"
+        Case cUF == "BA"; cCodUF := "29"
+        Case cUF == "MG"; cCodUF := "31"
+        Case cUF == "ES"; cCodUF := "32"
+        Case cUF == "RJ"; cCodUF := "33"
+        Case cUF == "SP"; cCodUF := "35"
+        Case cUF == "PR"; cCodUF := "41"
+        Case cUF == "SC"; cCodUF := "42"
+        Case cUF == "RS"; cCodUF := "43"
+        Case cUF == "MS"; cCodUF := "50"
+        Case cUF == "MT"; cCodUF := "51"
+        Case cUF == "GO"; cCodUF := "52"
+        Case cUF == "DF"; cCodUF := "53"
+        Other           ; cCodUF := "99"
+    EndCase
+    
+    // O código municipal na SA1 costuma ter 5 dígitos. 
+    // Essa montagem assegura os 7 dígitos exigidos pela SEFAZ e blinda contra erros de digitação de cadastro.
+    Return cCodUF + Right(PadL(AllTrim(cCodMun), 7, "0"), 5)
+
+// Jean Michel Kremer Oviedo - 26/05/2026 - Função para exibir a legenda de cores do Monitor WFlow utilizando o componente nativo BrwLegenda.
+/*/{Protheus.doc} User Function WFLegZMO
+Exibe a janela de legendas do Monitor Principal
+@author Jean Michel Kremer Oviedo
+@since 26/05/2026
+@version 1.0
+@type function
+/*/
+User Function WFLegZMO()
+
+    Local aLegenda := {} as Array
+
+    // Jean Michel Kremer Oviedo - 27/05/2026 - Ajuste das referências das cores para o padrão de bitmaps (bolinhas) do Protheus
+    aAdd(aLegenda, {"BR_VERMELHO", "Não transmitida"})
+    aAdd(aLegenda, {"BR_AZUL",     "Transmitida"})
+    aAdd(aLegenda, {"BR_VERDE",    "Autorizada"})
+    aAdd(aLegenda, {"BR_PRETO",    "Rejeitada / Erro"}) 
+    
+    // Obs: Se as cores acima forem diferentes das que você definiu no seu AddLegend da ZMO, basta ajustar a string da cor ou texto.
+
+    BrwLegenda("Monitor WFlow", "Status de Integração", aLegenda)
+Return Nil
+
+
+
+// Jean Michel Kremer Oviedo - 03/06/2026 - Criação da função para consultar a expiração do certificado digital no WFlow.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Criação da função para consultar a expiração do certificado digital no WFlow com gravação de log.
+// Jean Michel Kremer Oviedo - 03/06/2026 - Padronização de prefixo de parâmetro de MV_ para XM_.
+/*/{Protheus.doc} User Function WFCertExp
+Consulta a data de validade do certificado digital cadastrado no WFlow.
+@author Jean Michel Kremer Oviedo
+@since 03/06/2026
+@version 1.1
+@type function
+/*/
+User Function WFCertExp()
+    // 1. Variáveis Local
+    Local nAmbiente  := GetMV("XM_WFAMB", .F., 2) as Numeric
+    Local cTokenAuth := "" as Character
+    Local cUrlBase   := IIf(nAmbiente == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br") as Character
+    Local cEndpoint  := "/v1/certificates/expires-in" as Character
+    Local aHeader    := {} as Array
+    Local oRest      := Nil as Object
+    Local cResponse  := "" as Character
+    Local oJsonRet   := Nil as Object
+    Local cExpData   := "" as Character
+    Local cMsg       := "" as Character
+    Local lRet       := .F. as Logical
+    Local cStatLog   := "" as Character
+    Local cMsgLog    := "" as Character
+    Local cRetApi    := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+    If Empty(cTokenAuth)
+        MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN.", "Erro de Integração")
+        Return Nil
+    EndIf
+
+    aAdd(aHeader, "x-api-key: " + cTokenAuth)
+
+    oRest := FWRest():New(cUrlBase + cEndpoint)
+    oRest:setPath("") 
+
+    MsgRun("Consultando validade do certificado no WFlow...", "Aguarde", {|| lRet := oRest:Get(aHeader) })
+
+    If lRet
+        cResponse := oRest:GetResult()
+        cRetApi   := cResponse
+        
+        oJsonRet := JsonObject():New()
+        oJsonRet:FromJson(cResponse)
+
+        If ValType(oJsonRet:GetJsonObject("data")) != "U" .And. ValType(oJsonRet:GetJsonObject("data")["expires-in"]) != "U"
+            cExpData := oJsonRet:GetJsonObject("data")["expires-in"]
+            cStatLog := "CERTIFICADO"
+            cMsgLog  := "Sucesso - O certificado e valido ate: " + cExpData
+            
+            cMsg := "A API retornou sucesso na consulta." + CRLF + CRLF
+            cMsg += "O certificado digital é válido até: " + cExpData
+            MsgInfo(cMsg, "Validade do Certificado - WFlow")
+        ElseIf ValType(oJsonRet:GetJsonObject("message")) != "U"
+            cStatLog := "ERRO CERT"
+            cMsgLog  := "Retorno da API: " + cValToChar(oJsonRet:GetJsonObject("message"))
+            MsgStop(cMsgLog, "WFlow - Atenção")
+        Else
+            cStatLog := "ERRO JSON"
+            cMsgLog  := "Falha ao ler o data do JSON de retorno."
+            MsgStop(cMsgLog, "WFlow - Erro")
+        EndIf
+        
+        FreeObj(oJsonRet)
+    Else
+        cResponse := oRest:GetResult()
+        cRetApi   := cResponse
+        
+        If !Empty(cResponse)
+            oJsonRet := JsonObject():New()
+            oJsonRet:FromJson(cResponse)
+            If ValType(oJsonRet:GetJsonObject("message")) != "U"
+                cStatLog := "ERRO CERT"
+                cMsgLog  := "Erro retornado pela API: " + cValToChar(oJsonRet:GetJsonObject("message"))
+                MsgStop(cMsgLog, "WFlow - Falha")
+            EndIf
+            FreeObj(oJsonRet)
+        Else
+            cStatLog := "ERRO REST"
+            cRetApi  := oRest:GetLastError()
+            cMsgLog  := "Falha de comunicacao: " + cRetApi
+            MsgStop(cMsgLog, "WFlow - Erro")
+        EndIf
+    EndIf
+
+    // Gravação na ZLO
+    DbSelectArea("ZLO")
+    RecLock("ZLO", .T.)
+        ZLO->ZLO_FILIAL  := xFilial("ZLO")
+        ZLO->ZLO_TPLOG   := cStatLog
+        ZLO->ZLO_ORIGEM  := "WFLOW_CRT"
+        ZLO->ZLO_DATA    := Date()
+        ZLO->ZLO_HORA    := Time()
+        ZLO->ZLO_ERRO    := Left(cMsgLog, 250)
+        ZLO->ZLO_RETAPI  := cRetApi
+        ZLO->ZLO_USER    := RetCodUsr()
+    ZLO->(MsUnlock())
+
+    FreeObj(oRest)
+Return Nil
+
+
+
+
+// Jean Michel Kremer Oviedo - 04/06/2026 - Criação da rotina de cancelamento de NFGás com envio de evento ao WFlow e gravação na ZLO.
+/*/{Protheus.doc} User Function WFCancel
+Solicita o cancelamento de uma NFGás autorizada via WFlow e grava log na ZLO.
+@author Jean Michel Kremer Oviedo
+@since 04/06/2026
+@version 1.0
+@type function
+/*/
+User Function WFCancel()
+    // 1. Variáveis Local
+    Local aParamBox  := {} as Array
+    Local aRet       := {} as Array
+    Local cSerie     := Space(3) as Character
+    Local cDoc       := Space(9) as Character
+    Local cJustif    := Space(40) as Character
+    Local cChave     := Space(44) as Character
+    Local nAmbiente  := GetMV("XM_WFAMB", .F., 2) as Numeric
+    Local cTokenAuth := "" as Character
+    Local cUrlBase   := "" as Character
+    Local cEndpoint  := "/v1/nfgas/eventos" as Character
+    Local aHeader    := {} as Array
+    Local oRest      := Nil as Object
+    Local oJsonEvt   := Nil as Object
+    Local cPayload   := "" as Character
+    Local cResponse  := "" as Character
+    Local oRespJson  := Nil as Object
+    Local cCnpjEmit  := StrTran(StrTran(StrTran(SM0->M0_CGC, ".", ""), "/", ""), "-", "") as Character
+    Local cStatLog   := "" as Character
+    Local cMsgLog    := "" as Character
+    Local cRetApi    := "" as Character
+    Local cAliasZMO  := "" as Character
+    Local cQueryZMO  := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    // Tela de input para o cancelamento
+    aAdd(aParamBox, {1, "Série", cSerie, "", "", "", "", 3, .F.})
+    aAdd(aParamBox, {1, "Nota Fiscal", cDoc, "", "", "", "", 9, .F.})
+    aAdd(aParamBox, {1, "Justificativa", cJustif, "", "", "", "", 40, .F.})
+
+    If ParamBox(aParamBox, "Cancelamento de NFGás", @aRet)
+        cSerie  := PadR(AllTrim(aRet[1]), 3)
+        cDoc    := PadL(AllTrim(aRet[2]), 9, "0")
+        cJustif := aRet[3]
+
+        If Len(AllTrim(cJustif)) < 15
+            MsgStop("A justificativa de cancelamento deve conter no mínimo 15 caracteres.", "Atenção")
+            Return Nil
+        EndIf
+
+        cTokenAuth := GetMV("XM_CLTOKEN", .F., "")
+
+        If Empty(cTokenAuth)
+            MsgStop("Token de autenticacao nao configurado no parametro XM_CLTOKEN.", "Erro de Integração")
+            Return Nil
+        EndIf
+
+        // Busca a chave da nota na ZMO para compor o payload
+        cAliasZMO := GetNextAlias()
+        cQueryZMO := "SELECT ZMO_CHAVE FROM " + RetSqlName("ZMO") + " WHERE ZMO_FILIAL = '" + xFilial("ZMO") + "' AND ZMO_NOTA = '" + cDoc + "' AND ZMO_SERIE = '" + cSerie + "' AND D_E_L_E_T_ = ' ' "
+        DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQueryZMO)), cAliasZMO, .T., .T.)
+        
+        If (cAliasZMO)->(Eof()) .Or. Empty((cAliasZMO)->ZMO_CHAVE)
+            MsgStop("Nota fiscal não encontrada no monitor ou sem chave de acesso gerada.", "Erro")
+            (cAliasZMO)->(DbCloseArea())
+            Return Nil
+        EndIf
+        cChave := (cAliasZMO)->ZMO_CHAVE
+        (cAliasZMO)->(DbCloseArea())
+
+        cUrlBase := IIf(nAmbiente == 1, "https://app.importaxml.com.br", "https://app-hom.importaxml.com.br")
+
+        // Montagem do Payload de Cancelamento
+        oJsonEvt := JsonObject():New()
+        oJsonEvt["tpAmb"]    := nAmbiente
+        oJsonEvt["tpEvento"] := "CANCELAMENTO" 
+        oJsonEvt["CNPJ"]     := cCnpjEmit
+        oJsonEvt["mod"]      := 76
+        oJsonEvt["serie"]    := Val(cSerie)
+        oJsonEvt["nNF"]      := Val(cDoc)
+        oJsonEvt["chNFGas"]  := AllTrim(cChave)
+        oJsonEvt["xJust"]    := AllTrim(cJustif)
+
+        cPayload := oJsonEvt:ToJson()
+
+        aAdd(aHeader, "Content-Type: application/json")
+        aAdd(aHeader, "x-api-key: " + cTokenAuth)
+
+        oRest := FWRest():New(cUrlBase + cEndpoint)
+        oRest:setPath("")
+        oRest:SetPostParams(cPayload)
+
+        If oRest:Post(aHeader)
+            cResponse := oRest:GetResult()
+            cRetApi   := cResponse
+            
+            oRespJson := JsonObject():New()
+            oRespJson:FromJson(cResponse)
+
+            If ValType(oRespJson:GetJsonObject("statusCode")) != "U" .And. (oRespJson:GetJsonObject("statusCode") == 201 .Or. oRespJson:GetJsonObject("statusCode") == 200)
+                cStatLog := "CANCELAMENTO"
+                cMsgLog  := "Sucesso - Evento de cancelamento enviado ao WFlow."
+                MsgInfo("Pedido de cancelamento enviado com sucesso para a fila do WFlow.", "WFlow - Cancelar")
+            Else
+                cStatLog := "ERRO CANC"
+                cMsgLog  := "Rejeicao: " + cValToChar(oRespJson:GetJsonObject("message"))
+                MsgStop("Falha na API: " + cValToChar(oRespJson:GetJsonObject("message")), "WFlow - Rejeição")
+            EndIf
+            
+            FreeObj(oRespJson)
+        Else
+            cStatLog := "ERRO REST"
+            cRetApi   := oRest:GetLastError()
+            cMsgLog  := "Falha de comunicacao: " + cRetApi
+            MsgStop(cMsgLog, "WFlow - Erro")
+        EndIf
+
+        // Gravação do Log na ZLO
+        DbSelectArea("ZLO")
+        RecLock("ZLO", .T.)
+            ZLO->ZLO_FILIAL  := xFilial("ZLO")
+            ZLO->ZLO_NOTA    := cDoc
+            ZLO->ZLO_SERIE   := cSerie
+            ZLO->ZLO_ESPECI  := "NFG"
+            ZLO->ZLO_TPLOG   := cStatLog
+            ZLO->ZLO_ORIGEM  := "WFLOW_CAN"
+            ZLO->ZLO_CHAVE   := cChave
+            ZLO->ZLO_DATA    := Date()
+            ZLO->ZLO_HORA    := Time()
+            ZLO->ZLO_MODELO  := "76"
+            ZLO->ZLO_ERRO    := Left(cMsgLog, 250)
+            ZLO->ZLO_RETAPI  := cRetApi
+            ZLO->ZLO_USER    := RetCodUsr()
+        ZLO->(MsUnlock())
+
+        FreeObj(oJsonEvt)
+        FreeObj(oRest)
+    EndIf
+Return Nil
+
+
+
+// Jean Michel Kremer Oviedo - 04/06/2026 - Criação da rotina de integração com o banco do Portal de Notas Fiscais para INSERT e UPDATE.
+/*/{Protheus.doc} User Function WFAttPortal
+Realiza o INSERT ou UPDATE na base externa do Portal de Notas Fiscais via TCSqlExec.
+@author Jean Michel Kremer Oviedo
+@since 04/06/2026
+@version 1.0
+@type function
+@param cChave, Character, Chave de acesso da NFGás
+@param cStatus, Character, Código de status do retorno (ex: 100, 135)
+@param cXml, Character, Conteúdo do XML autorizado/cancelado (Base64 ou String)
+@param cProtoc, Character, Número do protocolo retornado
+/*/
+User Function WFAttPortal(cChave, cStatus, cXml, cProtoc)
+    // 1. Variáveis Local
+    Local cQuery     := "" as Character
+    Local cAliasQry  := "" as Character
+    Local lExiste    := .F. as Logical
+    Local nErroTCSql := 0 as Numeric
+    Local cMsgLog    := "" as Character
+
+    // 2. Variáveis Private
+    // Nenhuma neste escopo
+
+    Default cChave  := ""
+    Default cStatus := ""
+    Default cXml    := ""
+    Default cProtoc := ""
+
+    // Verifica se a nota já existe no portal
+    cAliasQry := GetNextAlias()
+    cQuery := "SELECT 1 FROM PORTAL.DBO.NOTAFISCAL WHERE CHAVE = '" + cChave + "'"
+    DbUseArea(.T., "TOPCONN", TcGenQry(,,ChangeQuery(cQuery)), cAliasQry, .T., .T.)
+
+    If !(cAliasQry)->(Eof())
+        lExiste := .T.
+    EndIf
+    (cAliasQry)->(DbCloseArea())
+
+    // Tratamento básico para evitar quebra de aspas simples na query do XML
+    cXml := StrTran(cXml, "'", "''")
+
+    // Monta a instrução SQL
+    If lExiste
+        cQuery := "UPDATE PORTAL.DBO.NOTAFISCAL SET "
+        cQuery += "STATUS = '" + cStatus + "', "
+        cQuery += "PROTOCOLO = '" + cProtoc + "', "
+        cQuery += "XML_DADOS = '" + cXml + "', "
+        cQuery += "DATA_ATUALIZACAO = GETDATE() "
+        cQuery += "WHERE CHAVE = '" + cChave + "'"
+    Else
+        cQuery := "INSERT INTO PORTAL.DBO.NOTAFISCAL (CHAVE, STATUS, PROTOCOLO, XML_DADOS, DATA_ATUALIZACAO) VALUES ("
+        cQuery += "'" + cChave + "', "
+        cQuery += "'" + cStatus + "', "
+        cQuery += "'" + cProtoc + "', "
+        cQuery += "'" + cXml + "', "
+        cQuery += "GETDATE())"
+    EndIf
+
+    // Executa a query diretamente na conexão TOPCONN
+    nErroTCSql := TCSqlExec(cQuery)
+
+    If nErroTCSql < 0
+        cMsgLog := "Erro ao atualizar o Portal de Notas. Erro TOPCONN: " + cValToChar(nErroTCSql)
+        ConOut(cMsgLog)
+        
+        // Opcional: Gravar o erro na ZLO para facilitar o troubleshooting
+        DbSelectArea("ZLO")
+        RecLock("ZLO", .T.)
+            ZLO->ZLO_FILIAL  := xFilial("ZLO")
+            ZLO->ZLO_TPLOG   := "ERRO DB"
+            ZLO->ZLO_ORIGEM  := "PORTAL_NF"
+            ZLO->ZLO_CHAVE   := cChave
+            ZLO->ZLO_DATA    := Date()
+            ZLO->ZLO_HORA    := Time()
+            ZLO->ZLO_MODELO  := "76"
+            ZLO->ZLO_ERRO    := Left(cMsgLog, 250)
+            ZLO->ZLO_USER    := RetCodUsr()
+        ZLO->(MsUnlock())
+    EndIf
+
+Return (nErroTCSql >= 0)
